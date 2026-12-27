@@ -40,7 +40,7 @@ std::string SolveOptimized(const GameState& startState, int targetRuleNoun = -1,
                            int maxIterations = 200000, const std::atomic<bool>* cancel = nullptr,
                            const SolverProgressCallback& progress = {});
 
-// The Brain - Refactored to Class
+// Retains pending branches between requests for another solution.
 class LogicSolver {
 public:
     LogicSolver(const GameState& startState);
@@ -48,6 +48,7 @@ public:
                              const SolverProgressCallback& progress = {});
 
 private:
+    struct Expansion;
     struct LogicNode { 
         GameState state; 
         std::string plan; 

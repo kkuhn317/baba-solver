@@ -1,6 +1,7 @@
-// Standalone Windows test. Compile this instead of main.cpp to exercise
-// the actual button notification, timer and keyboard handlers.
-#include "../main.cpp"
+#include "../ui/window.h"
+#include "../ui/playback.h"
+#include "../levels.h"
+#include <iostream>
 #include <stdexcept>
 
 static void Require(bool ok, const char* error) {

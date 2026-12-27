@@ -4,11 +4,11 @@
 #include <vector>
 
 // --- MOVEMENT ---
-bool CanMove(GameState& state, int x, int y, int dx, int dy) {
+bool CanMove(const GameState& state, int x, int y, int dx, int dy) {
     int nx = x + dx, ny = y + dy;
     if (nx < 0 || nx >= currentWidth || ny < 0 || ny >= currentHeight) return false;
     
-    Cell& target = GetCell(state, nx, ny);
+    const Cell& target = GetCell(state, nx, ny);
     
     for (auto& obj : target.objects) {
         if (HasProp(state, obj.element, P_STOP) && !HasProp(state, obj.element, P_PUSH)) return false;

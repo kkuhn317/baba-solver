@@ -40,10 +40,14 @@ inline Cell& GetCell(GameState& state, int x, int y) {
     return state.grid[y * currentWidth + x];
 }
 
+inline const Cell& GetCell(const GameState& state, int x, int y) {
+    return state.grid[y * currentWidth + x];
+}
+
 // --- FUNCTIONS ---
 
 // Helper
-bool HasProp(GameState& state, int e, PropFlags f);
+bool HasProp(const GameState& state, int e, PropFlags f);
 
 // Core Engine
 void ParseRules(GameState& state);
@@ -56,6 +60,3 @@ std::string SerializeState(const GameState& s);
 int GridWidth(const std::vector<std::string>& rows);
 void LoadLevel(int idx, HWND hwnd);
 void ResizeGrid(int newWidth, int newHeight);
-
-// Movement (Exposed from movement.cpp)
-bool CanMove(GameState& state, int x, int y, int dx, int dy);
