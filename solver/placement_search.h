@@ -1,6 +1,7 @@
 #pragma once
 #include "../solver.h"
 #include <tuple>
+#include <set>
 
 bool MatchesCollision(const SinkEvent& wanted, const std::vector<SinkEvent>& events);
 std::string SolveExactPlacements(
@@ -11,4 +12,4 @@ std::string SolveExactPlacements(
     int maxIterations,
     const std::atomic<bool>* cancel,
     const SolverProgressCallback& progress,
-    const std::string& attemptName);
+    const std::string& attemptName, const std::set<int>& reserved = {});

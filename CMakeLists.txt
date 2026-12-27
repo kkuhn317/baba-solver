@@ -16,6 +16,8 @@ add_library(baba_core STATIC
     solver/hazards.cpp
     solver/heuristics.cpp
     solver/logic.cpp
+    solver/cleanup.cpp
+    solver/corridors.cpp
     solver/pathfinding.cpp
     solver/placement_search.cpp
     solver/push_search.cpp

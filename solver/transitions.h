@@ -1,6 +1,9 @@
 #pragma once
 #include "../solver.h"
 
+std::string CleanSolution(const GameState& start, const std::string& moves,
+                          const std::atomic<bool>* cancel = nullptr);
+
 struct ConcreteTransition {
     bool found = false;
     GameState state;

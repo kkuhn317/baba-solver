@@ -1,4 +1,5 @@
 #include "../solver.h"
+#include "../solver/transitions.h"
 #include "../levels.h"
 
 #include <algorithm>
@@ -441,9 +442,85 @@ static void TestUnevenLevelRows() {
     LoadLevel(0, nullptr);
 }
 
+static void TestCleanupSafety() {
+    auto board = TestBoard(6, 4);
+    PutRule(board, 0, TEXT_BABA, TEXT_YOU);
+    PutRule(board, 1, TEXT_FLAG, TEXT_WIN);
+    GetCell(board, 1, 3).objects = {{BABA}};
+    GetCell(board, 4, 3).objects = {{FLAG}};
+    ParseRules(board);
+    Require(CleanSolution(board, "UDRRR") == "RRR", "walking detour was retained");
+    Require(CleanSolution(board, "UDRR") == "UDRR", "cleanup modified a nonwinning path");
+    GetCell(board, 5, 2).objects = {{BABA}};
+    Require(CleanSolution(board, "UDRRR") == "UDRRR", "cleanup changed simultaneous inputs");
+}
+
+static void TestWallsOfGoldSmall() {
+    int idx = -1;
+    for (size_t i = 0; i < levels.size(); ++i) {
+        const auto& rows = levels[i].layout;
+        if (rows.size() == 15 && rows[2].find("WbiyW") != std::string::npos) idx = int(i);
+    }
+    Require(idx >= 0, "missing Walls of Gold Small");
+    LoadLevel(idx, nullptr);
+    const std::string detour =
+        "RDRRRRDRRRUUUUURUULRDDLLUURRDLDLURDDDDDLDLLUUUUUUUUUUULURRRR"
+        "LLLDDDDRDDRDDDDDLDLUUUUUUUUUULUURRRRURRDLLLLULLDDDRULUURRRRLLLLDRRRR";
+    auto cleaned = CleanSolution(currentState, detour);
+    auto original = ReplayMoves(currentState, detour);
+    auto shorter = ReplayMoves(currentState, cleaned);
+    Require(cleaned.size() + 8 <= detour.size() && shorter.hasWon &&
+            SerializeState(original) == SerializeState(shorter), "failed to remove ROCK detour");
+    std::cout << "Original replay cleaned to " << cleaned.size() << " moves\n";
+    std::atomic<bool> stopped{true};
+    Require(CleanSolution(currentState, detour, &stopped) == detour, "cleanup ignored cancellation");
+    std::atomic<bool> cancel{false};
+    int checks = 0;
+    auto result = LogicSolver(currentState).NextSolution(&cancel, [&](const GameState&, const SolverProgress&) {
+        if (++checks > 15000) cancel = true;
+    });
+    const auto moves = ExtractMoves(result);
+    auto end = ReplayMoves(currentState, moves);
+    Require(end.hasWon && (end.propertyMap[ROCK] & P_YOU) && (end.propertyMap[ROCK] & P_WIN),
+            "Walls of Gold Small failed to combine ROCK IS YOU with ROCK IS WIN");
+    auto has = [&](int x, int y, int word) {
+        const auto& objects = GetCell(end, x, y).objects;
+        return !objects.empty() && objects.front().element == word;
+    };
+    Require(has(19,4,TEXT_ROCK) && has(19,5,TEXT_IS) && has(19,6,TEXT_WIN)
+            && has(20,4,TEXT_IS) && has(21,4,TEXT_PUSH), "expected shared ROCK anchor");
+    std::cout << "Walls of Gold Small solved in " << moves.size() << " moves\n";
+}
+
+static void TestWallsOfGold() {
+    int index = -1;
+    for (size_t i=0; i<levels.size(); ++i) {
+        const auto& rows = levels[i].layout;
+        if (rows.size()==18 && rows[2].find("WbiyW") != std::string::npos) index=int(i);
+    }
+    Require(index >= 0, "missing regular Walls of Gold");
+    LoadLevel(index,nullptr);
+    std::atomic<bool> cancel{false};
+    int checks=0;
+    auto result = LogicSolver(currentState).NextSolution(&cancel,[&](const GameState&,const SolverProgress&){
+        if (++checks > 5000) cancel=true;
+    });
+    Require(!cancel.load(), "regular Walls of Gold exhausted its search budget");
+    Require(result.find("Form WALL IS ROCK") < result.find("Open corridor through ROCK") &&
+            result.find("Open corridor through ROCK") != std::string::npos,
+            "expected barrier conversion followed by corridor clearing");
+    auto moves = ExtractMoves(result);
+    auto end = ReplayMoves(currentState, moves);
+    Require(end.hasWon && (end.propertyMap[ROCK] & P_YOU) && (end.propertyMap[ROCK] & P_WIN),
+            "regular Walls of Gold replay failed");
+    std::cout << "Walls of Gold solved in " << moves.size() << " moves\n";
+}
+
 int main(int argc, char** argv) {
     try {
         InitLevels();
+        if (argc > 1 && std::string(argv[1]) == "regular") { TestWallsOfGold(); return 0; }
+        if (argc > 1 && std::string(argv[1]) == "gold") { TestWallsOfGoldSmall(); return 0; }
         Require(!levels.empty(), "no levels were loaded; run tests from the project directory");
         if (argc > 1 && std::string(argv[1]) == "volcano") {
             TestVolcanoStillSolves();
@@ -480,6 +557,9 @@ int main(int argc, char** argv) {
         TestSinkEventsAndTargets();
         TestDeferredRulesResume();
         TestUnevenLevelRows();
+        TestCleanupSafety();
+        TestWallsOfGoldSmall();
+        TestWallsOfGold();
         std::cout << "solver tests passed\n";
         return 0;
     } catch (const std::exception& error) {

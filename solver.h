@@ -48,6 +48,8 @@ public:
                              const SolverProgressCallback& progress = {});
 
 private:
+    GameState startBoard;
+    std::string Search(const std::atomic<bool>* cancel, const SolverProgressCallback& progress);
     struct Expansion;
     struct LogicNode { 
         GameState state; 
@@ -60,6 +62,8 @@ private:
         bool preferBoardActions = false;
         bool resume = false;
         size_t nextRule = 0;
+        bool triedPriorityCrosses = false;
+        bool triedCorridor = false;
     };
     
     std::deque<LogicNode> q;

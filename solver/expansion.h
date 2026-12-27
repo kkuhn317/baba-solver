@@ -37,10 +37,11 @@ struct LogicSolver::Expansion {
     bool CheckResources(const std::vector<Rule>& targetRules) const;
     bool TryPushState(const std::vector<Rule>& rules, const std::string& step,
                       const std::vector<std::tuple<int,int,int>>& placements,
-                      const std::string& lastBrokenRule = "");
+                      const std::string& lastBrokenRule = "", bool relocating = false);
     bool TryBoardPush();
+    bool TryCorridor();
     std::string TryRuleChanges();
-    std::string TryCrossRules();
+    bool TryCrossRules(bool priorityOnly);
     std::string TrySwaps();
     std::string NeutralizeHazards();
     void ClearBlockages();

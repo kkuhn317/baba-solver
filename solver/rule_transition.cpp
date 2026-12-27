@@ -9,7 +9,7 @@
 bool LogicSolver::Expansion::TryPushState(
     const std::vector<Rule>& newMutableRules, const std::string& stepDesc,
     const std::vector<std::tuple<int, int, int>>& placements,
-    const std::string& lastBrokenRule) {
+    const std::string& lastBrokenRule, bool relocating) {
     if (cancel && cancel->load()) return false;
     std::string currentAttempt = stepDesc;
     const std::string stepPrefix = "\n -> ";
@@ -22,6 +22,7 @@ bool LogicSolver::Expansion::TryPushState(
                      0, 0, solver.visited.size(), -1});
     }
     auto goal = [&](const GameState& candidate) {
+        if (relocating && !IsRuleActive(candidate, newMutableRules.back())) return false;
         for (const auto& placement : placements) {
             auto [element, x, y] = placement;
             bool present = false;
@@ -92,7 +93,47 @@ bool LogicSolver::Expansion::TryPushState(
             }
         }
     } else {
-        std::string moves = SolveExactPlacements(
+        const auto& target = newMutableRules.back();
+        const int partner = target.prop == TEXT_YOU ? TEXT_WIN : target.prop == TEXT_WIN ? TEXT_YOU : -1;
+        std::set<int> reserved;
+        for (const auto& r : currentLocs) {
+            if (r.noun != target.noun || r.prop != partner) continue;
+            reserved.insert(r.y1*currentWidth+r.x1);
+            reserved.insert(r.y2*currentWidth+r.x2);
+            reserved.insert(r.y3*currentWidth+r.x3);
+        }
+        // Try spare words before borrowing from another rule. Relocation
+        // deliberately reuses active words, so only protect its partner.
+        std::string moves;
+        // In dense fields try carrying text through existing gaps before
+        // expanding all ways to rearrange the surrounding pushable pieces.
+        auto stationary = reserved;
+        for (int cell = 0; cell < static_cast<int>(s.grid.size()); ++cell) {
+            for (const auto& object : s.grid[cell].objects)
+                if (object.element < TEXT_BABA && HasProp(s, object.element, P_PUSH))
+                    stationary.insert(cell);
+        }
+        if (stationary.size() >= reserved.size() + 8) {
+            moves = SolveExactPlacements(s, placements, [&](const GameState& b) {
+                return goal(b) && (reserved.empty() || IsRuleActive(b, {target.noun, partner}));
+            }, nullptr, 600, cancel, progress, currentAttempt, stationary);
+        }
+        if (moves.empty() && !relocating && reserved.empty()) {
+            bool haveSpares = true;
+            for (const auto& [word, x, y] : placements) {
+                if (!HasElementAt(s, word, y * currentWidth + x) && !movableInventory.count(word))
+                    haveSpares = false;
+            }
+            if (haveSpares && !usedRuleCoords.empty())
+                moves = SolveExactPlacements(s, placements, goal, nullptr, 300, cancel,
+                                             progress, currentAttempt, usedRuleCoords);
+        }
+        if (moves.empty() && !reserved.empty()) {
+            moves = SolveExactPlacements(s, placements, [&](const GameState& b) {
+                return goal(b) && IsRuleActive(b, {target.noun, partner});
+            }, nullptr, 5000, cancel, progress, currentAttempt, reserved);
+        }
+        if (moves.empty()) moves = SolveExactPlacements(
             s, placements, goal, nullptr, 5000, cancel, progress, currentAttempt);
         GameState replayed;
         if (!moves.empty() && moves != "Solver cancelled" &&
@@ -121,7 +162,7 @@ bool LogicSolver::Expansion::TryPushState(
 
     LogicNode nextNode{transition.state, current.plan + stepDesc,
                        current.moves + transition.moves, lastBrokenRule};
-    bool strategicallyUsefulRule = false;
+    bool strategicallyUsefulRule = relocating;
     for (const Rule& rule : newMutableRules) {
         if (std::any_of(currentlyActive.begin(), currentlyActive.end(), [&](const Rule& old) {
             return old.noun == rule.noun && old.prop == rule.prop;

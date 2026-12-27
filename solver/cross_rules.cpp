@@ -1,14 +1,26 @@
 #include "expansion.h"
 
-std::string LogicSolver::Expansion::TryCrossRules() {
+bool LogicSolver::Expansion::TryCrossRules(bool priorityOnly) {
     // STRATEGY 3: Form Cross-Rule (Intersecting Rules)
     // Reuse an existing text object on the board as part of a new rule
     for(const auto& p : potentialRules) {
         bool active = false;
         for(const auto& ar : currentlyActive) if(ar.noun == p.noun && ar.prop == p.prop) active = true;
-        if(active) continue;
+        const bool pair = (p.prop == TEXT_YOU && IsRuleActive(s, {p.noun, TEXT_WIN})) ||
+                          (p.prop == TEXT_WIN && IsRuleActive(s, {p.noun, TEXT_YOU}));
+        // A blocked WIN can release its noun by sharing another rule's noun.
+        const bool relocate = active && p.prop == TEXT_WIN && !movableInventory.count(p.noun)
+            && (s.propertyMap[TextToElement(p.noun)] & (P_PUSH | P_STOP));
+        if (priorityOnly && !pair && !relocate) continue;
+        if (priorityOnly && !relocate && IsRuleActive(s, p)) continue;
+        if (active && (!relocate || !priorityOnly)) continue;
 
         for(const auto& r : currentLocs) {
+            if (cancel && cancel->load()) {
+                immediateSolution = "Solver cancelled";
+                return true;
+            }
+            if (relocate && (r.noun != p.noun || r.prop == p.prop)) continue;
             int r_dx = r.x2 - r.x1;
             int r_dy = r.y2 - r.y1;
 
@@ -56,13 +68,17 @@ std::string LogicSolver::Expansion::TryCrossRules() {
                         if (CanReach(TEXT_IS, isX, isY) && CanReach(p.prop, prX, prY)) {
                             std::vector<Rule> nextRules = currentlyActive;
                             nextRules.push_back(p);
-                            if (TryPushState(nextRules, "\n -> Form " + GetSolverName(p.noun) + " IS " + GetSolverName(p.prop) + " (Cross-Noun)",
-                                {{TEXT_IS, isX, isY}, {p.prop, prX, prY}})) return immediateSolution;
+                            if (TryPushState(nextRules, std::string(relocate ? "\n -> Relocate " : "\n -> Form ") +
+                                GetSolverName(p.noun) + " IS " + GetSolverName(p.prop) + " (Cross-Noun)",
+                                {{TEXT_IS, isX, isY}, {p.prop, prX, prY}, {p.noun, r.x1, r.y1}},
+                                "", relocate)) return true;
+                            if (relocate && enqueuedUsefulTransition) return false;
                         }
                     }
                 }
 
                 // 2. Share PROP (r.prop == p.prop)
+                if (relocate) continue;
                 // New Rule: p.noun IS p.prop. Anchor: p.prop (r.x3, r.y3).
                 // Must build Backward (Before anchor).
                 // Valid if Perpendicular. (Parallel Backward blocked by existing IS).
@@ -75,7 +91,7 @@ std::string LogicSolver::Expansion::TryCrossRules() {
                             std::vector<Rule> nextRules = currentlyActive;
                             nextRules.push_back(p);
                             if (TryPushState(nextRules, "\n -> Form " + GetSolverName(p.noun) + " IS " + GetSolverName(p.prop) + " (Cross-Prop)",
-                                {{TEXT_IS, isX, isY}, {p.noun, nX, nY}})) return immediateSolution;
+                                {{TEXT_IS, isX, isY}, {p.noun, nX, nY}})) return true;
                         }
                     }
                 }
@@ -93,7 +109,7 @@ std::string LogicSolver::Expansion::TryCrossRules() {
                             std::vector<Rule> nextRules = currentlyActive;
                             nextRules.push_back(p);
                             if (TryPushState(nextRules, "\n -> Form " + GetSolverName(p.noun) + " IS " + GetSolverName(p.prop) + " (Cross-IS)",
-                                {{p.noun, nX, nY}, {p.prop, prX, prY}})) return immediateSolution;
+                                {{p.noun, nX, nY}, {p.prop, prX, prY}})) return true;
                         }
                     }
                 }
@@ -112,7 +128,7 @@ std::string LogicSolver::Expansion::TryCrossRules() {
                             std::vector<Rule> nextRules = currentlyActive;
                             nextRules.push_back(p);
                             if (TryPushState(nextRules, "\n -> Form " + GetSolverName(p.noun) + " IS " + GetSolverName(p.prop) + " (Chain-Into-Noun)",
-                                {{TEXT_IS, isX, isY}, {p.noun, nX, nY}})) return immediateSolution;
+                                {{TEXT_IS, isX, isY}, {p.noun, nX, nY}})) return true;
                         }
                     }
                 }
@@ -131,12 +147,12 @@ std::string LogicSolver::Expansion::TryCrossRules() {
                             std::vector<Rule> nextRules = currentlyActive;
                             nextRules.push_back(p);
                             if (TryPushState(nextRules, "\n -> Form " + GetSolverName(p.noun) + " IS " + GetSolverName(p.prop) + " (Chain-From-Prop)",
-                                {{TEXT_IS, isX, isY}, {p.prop, prX, prY}})) return immediateSolution;
+                                {{TEXT_IS, isX, isY}, {p.prop, prX, prY}})) return true;
                         }
                     }
                 }
             }
         }
     }
-    return {};
+    return false;
 }

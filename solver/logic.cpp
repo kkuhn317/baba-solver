@@ -7,6 +7,7 @@ LogicSolver::LogicSolver(const GameState& startState) {
     GameState initial = startState;
     ParseRules(initial); // Ensure propertyMap is populated
     CheckWin(initial);
+    startBoard = initial;
     q.push_back({initial, "", ""});
     visited.insert(GetLogicHash(initial));
 }
@@ -57,11 +58,26 @@ std::string LogicSolver::Expansion::Run(int iterations) {
         for(auto& r : currentlyActive) std::cout << " - " << GetSolverName(r.noun) << " IS " << GetSolverName(r.prop) << std::endl;
     }
 
+    if (!current.resume && !current.triedCorridor) {
+        current.triedCorridor = true;
+        if (TryCorridor()) {
+            solver.deferred.push_back(std::move(current));
+            return {};
+        }
+        if (cancel && cancel->load()) return "Solver cancelled";
+    }
+    if (!current.resume && !current.triedPriorityCrosses) {
+        current.triedPriorityCrosses = true;
+        if (TryCrossRules(true)) return immediateSolution;
+        if (enqueuedUsefulTransition) {
+            solver.deferred.push_back(std::move(current));
+            return {};
+        }
+    }
     if (current.preferBoardActions && !current.resume && TryBoardPush()) return immediateSolution;
     auto result = TryRuleChanges();
     if (!result.empty() || enqueuedUsefulTransition) return result;
-    result = TryCrossRules();
-    if (!result.empty()) return result;
+    if (TryCrossRules(false)) return immediateSolution;
     result = TrySwaps();
     if (!result.empty()) return result;
     result = NeutralizeHazards();
@@ -72,6 +88,23 @@ std::string LogicSolver::Expansion::Run(int iterations) {
 
 std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
                                       const SolverProgressCallback& progress) {
+    auto result = Search(cancel, progress);
+    const std::string marker = "MOVES: ";
+    auto offset = result.rfind(marker);
+    if (offset == std::string::npos) return result;
+    offset += marker.size();
+    auto moves = result.substr(offset);
+    auto cleaned = CleanSolution(startBoard, moves, cancel);
+    if (cancel && cancel->load()) return "Solver cancelled";
+    if (cleaned.size() < moves.size()) {
+        std::cout << "  [Cleanup] " << moves.size() << " -> " << cleaned.size() << " moves\n";
+        result.replace(offset, moves.size(), cleaned);
+    }
+    return result;
+}
+
+std::string LogicSolver::Search(const std::atomic<bool>* cancel,
+                                const SolverProgressCallback& progress) {
     int iterations = 0;
     std::cout << "--- Starting Logic Solver ---" << std::endl;
 

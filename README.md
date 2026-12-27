@@ -13,9 +13,10 @@ for just one board.
 | Available words, active rules and resource checks | `rules.cpp`, `resources.cpp` |
 | Breaking, forming, swapping and intersecting rules | `rule_changes.cpp`, `cross_rules.cpp` |
 | Testing a proposed rule change and queuing the result | `rule_transition.cpp` |
-| Moving obstacles or neutralizing hazards | `board_actions.cpp`, `hazards.cpp` |
+| Clearing barriers, moving obstacles or neutralizing hazards | `corridors.cpp`, `board_actions.cpp`, `hazards.cpp` |
 | Choosing pushes and estimating distances | `push_search.cpp`, `placement_search.cpp`, `heuristics.cpp` |
 | Walking, reachability and move replay | `pathfinding.cpp`, `transitions.cpp` |
+| Removing detours from a winning logic replay | `cleanup.cpp` |
 | Basic breadth-first search | `basic_search.cpp` |
 
 The game engine applies inputs in `game.cpp` through `MakeMove`.

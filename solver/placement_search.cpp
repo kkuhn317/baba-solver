@@ -69,9 +69,10 @@ static int GetPlacementHeuristic(const GameState& state,
 
 static PlacementSearchContext BuildPlacementSearchContext(
     const GameState& state,
-    const std::vector<std::tuple<int, int, int>>& placements) {
+    const std::vector<std::tuple<int, int, int>>& placements, const std::set<int>& reserved) {
     PlacementSearchContext context;
     std::vector<bool> blocked(currentWidth * currentHeight, false);
+    for (int cell : reserved) blocked[cell] = true;
     for (int y = 0; y < currentHeight; ++y) {
         for (int x = 0; x < currentWidth; ++x) {
             const Cell& cell = GetCell(state, x, y);
@@ -87,6 +88,9 @@ static PlacementSearchContext BuildPlacementSearchContext(
 
     for (const auto& placement : placements) {
         auto [element, x, y] = placement;
+        // A shared anchor already in place needs no push.
+        if (reserved.count(y * currentWidth + x) &&
+            HasElementAt(state, element, y * currentWidth + x)) continue;
         context.targets.push_back({element, y * currentWidth + x});
         context.reverseDistances.push_back(
             BuildReversePushDistances(blocked, y * currentWidth + x));
@@ -156,8 +160,8 @@ std::string SolveExactPlacements(
     int maxIterations,
     const std::atomic<bool>* cancel,
     const SolverProgressCallback& progress,
-    const std::string& attemptName) {
-    PlacementSearchContext context = BuildPlacementSearchContext(startState, placements);
+    const std::string& attemptName, const std::set<int>& reserved) {
+    PlacementSearchContext context = BuildPlacementSearchContext(startState, placements, reserved);
     std::priority_queue<StateNode, std::vector<StateNode>, std::greater<StateNode>> pending;
     std::unordered_set<std::string> visited;
     int initialHeuristic = GetPlacementHeuristic(startState, context);
@@ -188,6 +192,10 @@ std::string SolveExactPlacements(
             if (!visited.insert(SerializeState(current.state)).second) continue;
             std::string hit;
             ExpandInputs(current, [&](GameState next, std::shared_ptr<PathLink> path, const auto& events) {
+                for (int cell : reserved) {
+                    for (const auto& obj : startState.grid[cell].objects)
+                        if (obj.element >= TEXT_BABA && !HasElementAt(next, obj.element, cell)) return;
+                }
                 if (collision && MatchesCollision(*collision, events)) hit = BuildPath(path);
                 int estimate = GetPlacementHeuristic(next, context);
                 pending.push({std::move(next), path, current.pushes + 1, estimate, 0, true});
@@ -223,6 +231,8 @@ std::string SolveExactPlacements(
 
                     bool relevant = false;
                     bool pushedTargetWord = false;
+                    bool obstructsSlot = false;
+                    int chainLength = 0;
                     bool deadlock = false;
                     int chainX = targetX;
                     int chainY = targetY;
@@ -234,12 +244,15 @@ std::string SolveExactPlacements(
                             if (!HasProp(current.state, object.element, P_PUSH)) continue;
                             chainPush = true;
                             int source = chainY * currentWidth + chainX;
+                            if (reserved.count(source)) { deadlock = true; break; }
                             int destinationX = chainX + dx[direction];
                             int destinationY = chainY + dy[direction];
                             int destination = destinationY * currentWidth + destinationX;
                             bool targetWord = false;
                             bool targetDestination = false;
                             for (const auto& target : context.targets) {
+                                if (destination == target.cell && object.element != target.element)
+                                    obstructsSlot = true;
                                 if (object.element == target.element) {
                                     targetWord = true;
                                     if (destination == target.cell) targetDestination = true;
@@ -252,6 +265,7 @@ std::string SolveExactPlacements(
                                 !targetDestination) deadlock = true;
                         }
                         if (!chainPush || deadlock) break;
+                        ++chainLength;
                         chainX += dx[direction];
                         chainY += dy[direction];
                     }
@@ -265,14 +279,19 @@ std::string SolveExactPlacements(
                     next = MakeMove(next, dx[direction], dy[direction], collision ? &events : nullptr);
                     if (FindPlayerPos(next).first < 0) continue;
                     auto nextPath = std::make_shared<PathLink>(
-                        PathLink{current.path, walk + directionChar[direction]});
+                        PathLink{current.path, walk + directionChar[direction],
+                                 targetY * currentWidth + targetX,
+                                 dy[direction] * currentWidth + dx[direction], chainLength});
                     if (collision ? MatchesCollision(*collision, events) :
                                     HasPlacementTargets(next, context) && goal(next)) {
                         return BuildPath(nextPath);
                     }
                     int heuristic = GetPlacementHeuristic(next, context);
+                    int cost = current.detourCost + nextPath->ReversalCost();
+                    // Leave staging space clear for words still to be placed.
+                    int priority = (pushedTargetWord ? 0 : 1) + (obstructsSlot ? 2 : 0);
                     pending.push({std::move(next), std::move(nextPath), current.pushes + 1,
-                                  heuristic, pushedTargetWord ? 0 : 1, true});
+                                  heuristic, priority, true, cost});
                 }
             }
         }

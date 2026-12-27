@@ -220,6 +220,7 @@ std::string SolveOptimized(const GameState& startState, int targetNoun, int targ
 
                 if(isPush && CanMove(state, rx, ry, dx, dy)) {
                     bool pushedFocusedWord = false;
+                    int length = 0;
                     bool relevantPush = false;
                     if (solvingForRule) {
                         bool deadlock = false;
@@ -247,6 +248,7 @@ std::string SolveOptimized(const GameState& startState, int targetNoun, int targ
                                 }
                             }
                             if (!hasPush || deadlock) break;
+                            ++length;
                             chainX += dx;
                             chainY += dy;
                         }
@@ -265,10 +267,12 @@ std::string SolveOptimized(const GameState& startState, int targetNoun, int targ
                     std::string walk = GetWalkPath(state, px, py, rx, ry);
                     if (walk.empty() && (px != rx || py != ry)) continue;
 
-                    auto nextPath = std::make_shared<PathLink>(PathLink{current.path, walk + dcs[i]});
+                    auto nextPath = std::make_shared<PathLink>(PathLink{
+                        current.path, walk + dcs[i], ty * currentWidth + tx, dy * currentWidth + dx, length});
+                    int cost = current.detourCost + (solvingForRule ? nextPath->ReversalCost() : 0);
                     int focusPenalty = solvingForRule && !pushedFocusedWord ? 1 : 0;
                     pq.push({nextState, std::move(nextPath), current.pushes + 1, newH,
-                             focusPenalty, solvingForRule});
+                             focusPenalty, solvingForRule, cost});
                 }
             }
         }

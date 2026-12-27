@@ -48,10 +48,12 @@ void LogicSolver::Expansion::Analyze() {
                 for(const auto& o : c.objects) {
                     if (o.element >= TEXT_BABA) {
                         if (IsPushable(x, y)) {
-                            if (usedRuleCoords.find(y*currentWidth+x) == usedRuleCoords.end()) {
+                            // A cross can borrow an active word. Only loose words
+                            // count as extra inventory for independent rules.
+                            if (!usedRuleCoords.count(y*currentWidth+x)) {
                                 movableInventory[o.element]++;
-                                textReachability[o.element].push_back(GetPushableReach(s, x, y));
                             }
+                            textReachability[o.element].push_back(GetPushableReach(s, x, y));
                         }
                     }
                 }
