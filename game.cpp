@@ -75,7 +75,12 @@ void ParseRules(GameState& state) {
     auto CheckRule = [&](int n, int i, int p) {
         if (IsNoun(n) && i == TEXT_IS) {
             if (IsProperty(p)) state.propertyMap[TextToElement(n)] |= TextToProp(p);
-            else if (IsNoun(p)) state.transformRules.push_back({TextToElement(n), TextToElement(p)});
+            else if (IsNoun(p)) {
+                std::pair<int,int> rule{TextToElement(n), TextToElement(p)};
+                auto& rules = state.transformRules;
+                if (std::find(rules.begin(), rules.end(), rule) == rules.end())
+                    rules.push_back(rule);
+            }
         }
     };
 
@@ -130,6 +135,12 @@ void ProcessTransformations(GameState& state) {
         bool changed = false;
         
         for(const auto& obj : cell.objects) {
+            // X IS X protects X from other transformations.
+            if (std::find(state.transformRules.begin(), state.transformRules.end(),
+                          std::make_pair(obj.element, obj.element)) != state.transformRules.end()) {
+                newObjects.push_back(obj);
+                continue;
+            }
             bool transformed = false;
             for(const auto& rule : state.transformRules) {
                 if(rule.first == obj.element) {
@@ -152,7 +163,7 @@ void ProcessTransformations(GameState& state) {
 }
 
 // --- INTERACTIONS (SINK, etc.) ---
-void ProcessInteractions(GameState& state) {
+void ProcessInteractions(GameState& state, std::vector<SinkEvent>* events) {
     for(auto& cell : state.grid) {
         if(cell.objects.empty()) continue;
         
@@ -193,6 +204,8 @@ void ProcessInteractions(GameState& state) {
             }
             
             if(sinkIdx != -1 && targetIdx != -1) {
+                if (events) events->push_back({static_cast<int>(&cell - state.grid.data()),
+                    cell.objects[sinkIdx].element, cell.objects[targetIdx].element});
                 // Remove larger index first to keep smaller index valid
                 int first = (std::max)(sinkIdx, targetIdx);
                 int second = (std::min)(sinkIdx, targetIdx);
@@ -238,20 +251,20 @@ void CheckWin(GameState& state) {
     }
 }
 
-GameState MakeMove(const GameState& state, int dx, int dy) {
+GameState MakeMove(const GameState& state, int dx, int dy, std::vector<SinkEvent>* events) {
     GameState newState = state;
     DoMove(newState, dx, dy, false);
     ParseRules(newState);
     ProcessTransformations(newState);
     ParseRules(newState); // Re-parse to update properties for transformed objects
-    ProcessInteractions(newState);
+    ProcessInteractions(newState, events);
     ParseRules(newState); // Re-parse rules in case text was destroyed
     CheckWin(newState);
     return newState;
 }
 
 // --- OPTIMIZED SERIALIZATION ---
-std::string SerializeState(GameState& s) {
+std::string SerializeState(const GameState& s) {
     std::string res;
     res.reserve(currentWidth * currentHeight * 2);
 
@@ -259,10 +272,7 @@ std::string SerializeState(GameState& s) {
         if (cell.objects.empty()) {
             res += (char)255; 
         } else {
-            if (cell.objects.size() > 1) {
-                std::sort(cell.objects.begin(), cell.objects.end(), 
-                    [](const Object& a, const Object& b) { return a.element < b.element; });
-            }
+            // Stack order affects rule parsing and interaction order.
             for(auto& o : cell.objects) res += (char)o.element;
             res += (char)254; 
         }
@@ -271,15 +281,22 @@ std::string SerializeState(GameState& s) {
 }
 
 // --- LOAD LEVELS ---
+int GridWidth(const std::vector<std::string>& rows) {
+    size_t width = 0;
+    for (const auto& row : rows) width = (std::max)(width, row.size());
+    return static_cast<int>(width);
+}
+
 void LoadLevel(int idx, HWND hwnd) {
-    if (idx >= levels.size()) idx = 0;
+    if (levels.empty()) return;
+    if (idx < 0 || idx >= levels.size()) idx = 0;
     currentLevelIndex = idx;
     
     const auto& levelDef = levels[idx];
     const auto& mapData = levelDef.layout;
     
     currentHeight = mapData.size();
-    currentWidth = currentHeight > 0 ? mapData[0].size() : 0;
+    currentWidth = GridWidth(mapData);
     initialWidth = currentWidth;
     initialHeight = currentHeight;
     
@@ -294,7 +311,7 @@ void LoadLevel(int idx, HWND hwnd) {
     undoStack.clear();
 
     for(int y=0; y<currentHeight; y++) {
-        for(int x=0; x<currentWidth; x++) {
+        for(int x=0; x<static_cast<int>(mapData[y].size()); x++) {
             int elem = charToElem.count(mapData[y][x]) ? charToElem[mapData[y][x]] : EMPTY;
             if (elem != EMPTY) {
                 GetCell(initialLevelState, x, y).objects.push_back({elem});

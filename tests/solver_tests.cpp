@@ -317,6 +317,130 @@ static void TestTrappedSelfTransformationIsRejected() {
     }
 }
 
+static GameState TestBoard(int width, int height) {
+    currentWidth = width;
+    currentHeight = height;
+    GameState board;
+    board.grid.resize(width * height);
+    return board;
+}
+
+static void PutRule(GameState& board, int row, int noun, int property) {
+    GetCell(board, 0, row).objects = {{noun}};
+    GetCell(board, 1, row).objects = {{TEXT_IS}};
+    GetCell(board, 2, row).objects = {{property}};
+}
+
+static void TestAlreadyWonWithBlockedTarget() {
+    for (int property : {TEXT_STOP, TEXT_PUSH}) {
+        auto board = TestBoard(3, 4);
+        PutRule(board, 0, TEXT_BABA, TEXT_YOU);
+        PutRule(board, 1, TEXT_BABA, TEXT_WIN);
+        PutRule(board, 2, TEXT_BABA, property);
+        board.grid[10].objects = {{BABA}};
+        ParseRules(board);
+        CheckWin(board);
+        Require(board.hasWon, "expected a starting win");
+        Require(ExtractMoves(LogicSolver(board).NextSolution()).empty(), "already won board required moves");
+    }
+}
+
+static void TestTransformationsAndOrder() {
+    auto board = TestBoard(3, 5);
+    PutRule(board, 0, TEXT_ROCK, TEXT_ROCK);
+    PutRule(board, 1, TEXT_ROCK, TEXT_ROCK);
+    PutRule(board, 2, TEXT_ROCK, TEXT_FLAG);
+    board.grid[12].objects = {{ROCK}};
+    ParseRules(board);
+    Require(board.transformRules.size() == 2, "duplicate transformation retained");
+    board = ReplayMoves(board, "RRRRRRRR");
+    Require(board.grid[12].objects.size() == 1 && board.grid[12].objects.front().element == ROCK,
+            "identity rule failed to protect rock");
+    PutRule(board, 0, TEXT_ROCK, TEXT_FLAG);
+    PutRule(board, 1, TEXT_ROCK, TEXT_FLAG);
+    board = MakeMove(board, 1, 0);
+    Require(board.grid[12].objects.size() == 1 && board.grid[12].objects.front().element == FLAG,
+            "duplicate transform spawned extra objects");
+    board.grid[0].objects.push_back({BABA});
+    auto hash = SerializeState(board);
+    Require(board.grid[0].objects.front().element == TEXT_ROCK, "hash reordered stack");
+    std::reverse(board.grid[0].objects.begin(), board.grid[0].objects.end());
+    Require(SerializeState(board) != hash, "hash discarded meaningful stack order");
+}
+
+static void TestSecondPlayerCanPush() {
+    auto board = TestBoard(7, 6);
+    PutRule(board, 0, TEXT_BABA, TEXT_YOU);
+    PutRule(board, 1, TEXT_FLAG, TEXT_WIN);
+    PutRule(board, 2, TEXT_ROCK, TEXT_PUSH);
+    PutRule(board, 3, TEXT_WALL, TEXT_STOP);
+    GetCell(board, 0, 4).objects = {{BABA}};
+    GetCell(board, 1, 4).objects = {{WALL}};
+    GetCell(board, 0, 5).objects = {{WALL}};
+    GetCell(board, 2, 5).objects = {{BABA}};
+    GetCell(board, 4, 5).objects = {{ROCK}};
+    GetCell(board, 5, 5).objects = {{FLAG}};
+    ParseRules(board);
+    auto moves = SolveOptimized(board, -1, -1, 1000);
+    Require(ReplayMoves(board, moves).hasWon, "second YOU could not push to win");
+}
+
+static void TestSinkEventsAndTargets() {
+    auto board = TestBoard(5, 4);
+    PutRule(board, 0, TEXT_BABA, TEXT_YOU);
+    PutRule(board, 1, TEXT_ROCK, TEXT_PUSH);
+    PutRule(board, 2, TEXT_WATER, TEXT_SINK);
+    board.grid[15].objects = {{BABA}};
+    board.grid[16].objects = {{ROCK}};
+    board.grid[17].objects = {{WATER}};
+    board.grid[19].objects = {{WATER}};
+    ParseRules(board);
+    std::vector<SinkEvent> events;
+    MakeMove(board, 1, 0, &events);
+    Require(events.size() == 1 && events[0].cell == 17 && events[0].sink == WATER &&
+            events[0].other == ROCK, "wrong sink collision reported");
+    PutRule(board, 2, TEXT_ROCK, TEXT_SINK);
+    board.grid[17].objects = {{ROCK}};
+    ParseRules(board);
+    LogicSolver(board).NextSolution(nullptr, [](const GameState&, const SolverProgress& p) {
+        Require(p.target.find("Push ROCK into ROCK") == std::string::npos, "impossible sink target");
+    });
+}
+
+static void TestDeferredRulesResume() {
+    GameState board = MakeRuleFormationLevel();
+    // FLAG IS WIN can be formed but there is no flag. The fixed YOU
+    // rule and the three available words leave no follow-up action.
+    GetCell(board, 6, 1).objects.clear();
+    GetCell(board, 1, 7).objects.clear();
+    GetCell(board, 2, 7).objects.clear();
+    GetCell(board, 3, 7).objects.clear();
+    PutRule(board, 7, TEXT_BABA, TEXT_YOU);
+    ParseRules(board);
+    const auto original = SerializeState(board);
+    bool formed = false, resumed = false;
+    std::atomic<bool> cancel{false};
+    LogicSolver(board).NextSolution(&cancel, [&](const GameState& state, const SolverProgress& p) {
+        if (p.target == "Reach WIN") throw std::runtime_error("walked to a nonexistent flag");
+        if (p.target != "Logic plan") return;
+        if (state.propertyMap[FLAG] & P_WIN) formed = true;
+        if (formed && SerializeState(state) == original) {
+            resumed = true;
+            cancel.store(true);
+        }
+    });
+    Require(resumed, "dead-end rule lost the original alternatives");
+}
+
+static void TestUnevenLevelRows() {
+    levels.push_back({{{'B', "BABA"}}, {"B.", "B", "...B"}});
+    LoadLevel(static_cast<int>(levels.size()) - 1, nullptr);
+    levels.pop_back();
+    Require(currentWidth == 4 && GetCell(currentState, 3, 1).objects.empty() &&
+            GetCell(currentState, 3, 2).objects.size() == 1, "uneven rows lost data");
+    LoadLevel(0, nullptr);
+}
+
 int main(int argc, char** argv) {
     try {
         InitLevels();
@@ -350,6 +474,12 @@ int main(int argc, char** argv) {
         TestWalkingWinSearchSkipsBlockedTargets();
         TestSelfTransformationsRequireTwoWords();
         TestTrappedSelfTransformationIsRejected();
+        TestAlreadyWonWithBlockedTarget();
+        TestTransformationsAndOrder();
+        TestSecondPlayerCanPush();
+        TestSinkEventsAndTargets();
+        TestDeferredRulesResume();
+        TestUnevenLevelRows();
         std::cout << "solver tests passed\n";
         return 0;
     } catch (const std::exception& error) {

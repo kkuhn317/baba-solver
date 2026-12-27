@@ -29,7 +29,6 @@ struct Rule {
 };
 
 // --- FUNCTIONS ---
-std::string SerializeState(GameState& s);
 std::vector<Rule> GetPotentialRules(const GameState& state);
 
 // Basic solver. Does BFS search of moves until finding solution
@@ -58,6 +57,8 @@ private:
         std::string lastBrokenRule;
         std::string lastFormedRule;
         bool preferBoardActions = false;
+        bool resume = false;
+        size_t nextRule = 0;
     };
     
     std::deque<LogicNode> q;

@@ -279,7 +279,7 @@ void LoadLevelFromFile(const char* filename, HWND hwnd) {
     if(gridLines.empty()) return;
 
     currentHeight = (int)gridLines.size();
-    currentWidth = (int)gridLines[0].size();
+    currentWidth = GridWidth(gridLines);
     currentState.grid.clear();
     currentState.grid.resize(currentWidth * currentHeight);
     currentState.hasWon = false;
@@ -308,10 +308,17 @@ static void RestoreGameWindowTitle(HWND hwnd) {
     SetWindowTextA(hwnd, title);
 }
 
+static void ClearSolution() {
+    solutionMoves.clear();
+    solutionStartState = {};
+    EnableWindow(hSolutionButton, FALSE);
+}
+
 static void StartSolverJob(HWND hwnd, SolverKind kind,
                            std::shared_ptr<LogicSolver> continuingLogic = nullptr) {
     bool expected = false;
     if (!solverRunning.compare_exchange_strong(expected, true)) return;
+    if (!continuingLogic) ClearSolution();
     cancelSolver.store(false);
     unsigned int generation = solverGeneration.fetch_add(1) + 1;
 
@@ -410,12 +417,20 @@ static void StopSolutionPlayback(HWND hwnd) {
     KillTimer(hwnd, SOLUTION_TIMER_ID);
     solutionPlaying = false;
     EnableWindow(hSolutionButton, !solutionMoves.empty());
+    if (GetActiveWindow() == hwnd) SetFocus(hwnd);
     RestoreGameWindowTitle(hwnd);
     InvalidateRect(hwnd, NULL, TRUE);
 }
 
 static void StartSolutionPlayback(HWND hwnd) {
-    if (solverRunning.load() || solutionMoves.empty()) return;
+    if (solverRunning.load() || solutionPlaying || solutionMoves.empty()) return;
+    // A mouse click focuses the button. Disabling it while focused can
+    // leave keyboard input with no recipient for the rest of the game.
+    SetFocus(hwnd);
+    if (!SetTimer(hwnd, SOLUTION_TIMER_ID, 250, NULL)) {
+        MessageBoxA(hwnd, "Could not start the playback timer.", "View Solution", MB_OK | MB_ICONERROR);
+        return;
+    }
     solutionPlaying = true;
     solutionMoveIndex = 0;
     currentWidth = solutionStartWidth;
@@ -431,7 +446,6 @@ static void StartSolutionPlayback(HWND hwnd) {
                  currentWidth * TILE_SIZE + 20,
                  currentHeight * TILE_SIZE + 40 + CONTROL_BAR_HEIGHT,
                  SWP_NOMOVE | SWP_NOZORDER);
-    SetTimer(hwnd, SOLUTION_TIMER_ID, 250, NULL);
     InvalidateRect(hwnd, NULL, TRUE);
 }
 
@@ -600,6 +614,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         if(wParam >= '0' && wParam <= '9') {
             int level = (wParam == '0') ? 9 : (wParam - '1');
             if (level < levels.size()) {
+                ClearSolution();
                 LoadLevel(level, hwnd);
                 InvalidateRect(hwnd, NULL, TRUE);
             }
@@ -609,6 +624,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             if (!levels.empty()) {
                 int delta = (wParam == VK_NEXT) ? 1 : -1;
                 int nextLevel = (currentLevelIndex + delta + (int)levels.size()) % (int)levels.size();
+                ClearSolution();
                 LoadLevel(nextLevel, hwnd);
                 InvalidateRect(hwnd, NULL, TRUE);
             }
@@ -633,6 +649,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         // Editor Toggles
         if(wParam == 'E') {
             isEditorMode = !isEditorMode;
+            ClearSolution();
             
             if (isEditorMode) {
                 // Entering Editor: Reset to starting position
@@ -737,6 +754,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             if(dx!=0 || dy!=0) {
             if (currentState.hasWon) {
                 // If previously won, pressing a key loads next level
+                ClearSolution();
                 LoadLevel(currentLevelIndex + 1, hwnd);
             } else {
                 undoStack.push_back(currentState);

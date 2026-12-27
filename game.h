@@ -48,10 +48,12 @@ bool HasProp(GameState& state, int e, PropFlags f);
 // Core Engine
 void ParseRules(GameState& state);
 void ProcessTransformations(GameState& state);
-void ProcessInteractions(GameState& state);
+struct SinkEvent { int cell, sink, other; };
+void ProcessInteractions(GameState& state, std::vector<SinkEvent>* events = nullptr);
 void CheckWin(GameState& state);
-GameState MakeMove(const GameState& state, int dx, int dy);
-std::string SerializeState(GameState& s);
+GameState MakeMove(const GameState& state, int dx, int dy, std::vector<SinkEvent>* events = nullptr);
+std::string SerializeState(const GameState& s);
+int GridWidth(const std::vector<std::string>& rows);
 void LoadLevel(int idx, HWND hwnd);
 void ResizeGrid(int newWidth, int newHeight);
 

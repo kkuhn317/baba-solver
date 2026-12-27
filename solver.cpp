@@ -106,11 +106,9 @@ std::string Solve(const GameState& startState, const std::atomic<bool>* cancel,
     std::queue<std::tuple<GameState, std::string, int>> q;
     std::unordered_set<std::string> visited;
     
-    // We need a non-const copy to sort for the initial state
-    GameState initial = startState;
-    std::string initialHash = SerializeState(initial);
+    std::string initialHash = SerializeState(startState);
     
-    q.push(std::make_tuple(initial, "", 0));
+    q.push(std::make_tuple(startState, "", 0));
     visited.insert(initialHash);
     
     // Prioritize directions? usually R/D are more common openers, but standard is fine
@@ -156,9 +154,6 @@ std::string Solve(const GameState& startState, const std::atomic<bool>* cancel,
             // Generate new state
             GameState newState = MakeMove(state, dx, dy);
             
-            // Check cache
-            // Note: MakeMove might have re-ordered objects, but SerializeState 
-            // will enforce canonical sorting again.
             std::string ser = SerializeState(newState);
             
             if(visited.find(ser) == visited.end()) {
@@ -588,9 +583,29 @@ static std::unordered_map<std::string, std::string> ruleSolutionCache;
 static std::unordered_set<std::string> failedRuleCache;
 
 static std::string MakeRuleCacheKey(const GameState& source, int noun, int prop) {
-    GameState state = source;
     return std::to_string(currentWidth) + "x" + std::to_string(currentHeight) + ":" +
-           std::to_string(noun) + ":" + std::to_string(prop) + ":" + SerializeState(state);
+           std::to_string(noun) + ":" + std::to_string(prop) + ":" + SerializeState(source);
+}
+
+// Walking to a push position can move every other YOU. Keep the full board
+// as the visited key and expand individual inputs until only one YOU remains.
+static bool MultiplePlayers(const GameState& state) {
+    int count = 0;
+    for (const auto& cell : state.grid)
+        for (const auto& o : cell.objects)
+            if ((state.propertyMap[o.element] & P_YOU) && ++count > 1) return true;
+    return false;
+}
+
+template<class Emit>
+static void ExpandInputs(const StateNode& node, Emit emit) {
+    const int dx[] = {1,0,-1,0}, dy[] = {0,1,0,-1};
+    for (int i=0; i<4; ++i) {
+        std::vector<SinkEvent> events;
+        GameState next = MakeMove(node.state, dx[i], dy[i], &events);
+        if (FindPlayerPos(next).first < 0) continue;
+        emit(std::move(next), std::make_shared<PathLink>(PathLink{node.path, std::string(1,"RDLU"[i])}), events);
+    }
 }
 
 static bool IsBoardCorner(int x, int y) {
@@ -760,6 +775,14 @@ std::string SolveOptimized(const GameState& startState, int targetNoun, int targ
             if (state.hasWon) return BuildPath(current.path);
         }
         
+        if (MultiplePlayers(state)) {
+            if (!visited.insert(SerializeState(state)).second) continue;
+            ExpandInputs(current, [&](GameState next, std::shared_ptr<PathLink> path, const auto&) {
+                int estimate = GetHeuristic(next, ruleContext.get());
+                pq.push({std::move(next), path, current.pushes + 1, estimate, 0, solvingForRule});
+            });
+            continue;
+        }
         // Canonicalize
         GameState canon = state;
         CanonicalizeState(canon);
@@ -1003,11 +1026,19 @@ static PlacementSearchContext BuildPlacementSearchContext(
     return context;
 }
 
+static bool MatchesCollision(const SinkEvent& wanted, const std::vector<SinkEvent>& events) {
+    for (const auto& e : events)
+        if (e.cell == wanted.cell &&
+            ((e.sink == wanted.sink && e.other == wanted.other) ||
+             (e.other == wanted.sink && e.sink == wanted.other))) return true;
+    return false;
+}
+
 static std::string SolveExactPlacements(
     const GameState& startState,
     const std::vector<std::tuple<int, int, int>>& placements,
     const std::function<bool(const GameState&)>& goal,
-    bool requirePlacementsAtGoal,
+    const SinkEvent* collision,
     int maxIterations,
     const std::atomic<bool>* cancel,
     const SolverProgressCallback& progress,
@@ -1034,11 +1065,22 @@ static std::string SolveExactPlacements(
                      current.pushes, static_cast<size_t>(iterations), pending.size(),
                      visited.size(), current.heuristic});
         }
-        if ((!requirePlacementsAtGoal || HasPlacementTargets(current.state, context)) &&
+        if (!collision && HasPlacementTargets(current.state, context) &&
             goal(current.state)) {
             return BuildPath(current.path);
         }
 
+        if (MultiplePlayers(current.state)) {
+            if (!visited.insert(SerializeState(current.state)).second) continue;
+            std::string hit;
+            ExpandInputs(current, [&](GameState next, std::shared_ptr<PathLink> path, const auto& events) {
+                if (collision && MatchesCollision(*collision, events)) hit = BuildPath(path);
+                int estimate = GetPlacementHeuristic(next, context);
+                pending.push({std::move(next), path, current.pushes + 1, estimate, 0, true});
+            });
+            if (!hit.empty()) return hit;
+            continue;
+        }
         GameState canonical = current.state;
         CanonicalizeState(canonical);
         if (!visited.insert(SerializeState(canonical)).second) continue;
@@ -1105,11 +1147,13 @@ static std::string SolveExactPlacements(
                     if (walk.empty() && (player.first != x || player.second != y)) continue;
                     GameState next = current.state;
                     TeleportPlayer(next, player.first, player.second, x, y);
-                    next = MakeMove(next, dx[direction], dy[direction]);
+                    std::vector<SinkEvent> events;
+                    next = MakeMove(next, dx[direction], dy[direction], collision ? &events : nullptr);
                     if (FindPlayerPos(next).first < 0) continue;
                     auto nextPath = std::make_shared<PathLink>(
                         PathLink{current.path, walk + directionChar[direction]});
-                    if ((!requirePlacementsAtGoal || HasPlacementTargets(next, context)) && goal(next)) {
+                    if (collision ? MatchesCollision(*collision, events) :
+                                    HasPlacementTargets(next, context) && goal(next)) {
                         return BuildPath(nextPath);
                     }
                     int heuristic = GetPlacementHeuristic(next, context);
@@ -1404,18 +1448,10 @@ static std::string SerializeNonYouObjects(const GameState& source) {
     return SerializeState(state);
 }
 
-static int CountElement(const GameState& state, int element) {
-    int count = 0;
-    for (const auto& cell : state.grid) {
-        for (const auto& object : cell.objects) {
-            if (object.element == element) ++count;
-        }
-    }
-    return count;
-}
-
-static bool ReplayConcreteMoves(const GameState& start, const std::string& moves, GameState& result) {
+static bool ReplayConcreteMoves(const GameState& start, const std::string& moves, GameState& result,
+                                const SinkEvent* collision = nullptr) {
     result = start;
+    std::vector<SinkEvent> events;
     for (char move : moves) {
         int dx = 0;
         int dy = 0;
@@ -1424,9 +1460,10 @@ static bool ReplayConcreteMoves(const GameState& start, const std::string& moves
         else if (move == 'L') dx = -1;
         else if (move == 'U') dy = -1;
         else return false;
-        result = MakeMove(result, dx, dy);
+        events.clear();
+        result = MakeMove(result, dx, dy, collision ? &events : nullptr);
     }
-    return true;
+    return !collision || MatchesCollision(*collision, events);
 }
 
 std::vector<Rule> GetPotentialRules(const GameState& s) {
@@ -1568,6 +1605,7 @@ static std::vector<RuleLoc> GetRuleLocations(const GameState& state) {
 LogicSolver::LogicSolver(const GameState& startState) {
     GameState initial = startState;
     ParseRules(initial); // Ensure propertyMap is populated
+    CheckWin(initial);
     q.push_back({initial, "", ""});
     visited.insert(GetLogicHash(initial));
 }
@@ -1635,8 +1673,9 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
         GameState& s = current.state;
 
         if (progress) {
-            progress(s, {"Logic plan", "planning rules", -1,
+            progress(s, {"Logic plan", current.resume ? "resuming alternatives" : "planning rules", -1,
                          static_cast<size_t>(iterations), q.size(), visited.size(), -1});
+            if (cancel && cancel->load()) return "Solver cancelled";
         }
 
         if (iterations % 100 == 0 || iterations == 1) {
@@ -1647,7 +1686,8 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
         // signature guard prevents this shortcut from silently pushing text or
         // other objects, and also handles multiple YOU objects correctly.
         ConcreteTransition walkToWin;
-        if (HasWalkableWinTarget(s)) {
+        if (s.hasWon) walkToWin = {true, s, ""};
+        else if (!current.resume && HasWalkableWinTarget(s)) {
             walkToWin = FindConcreteTransition(
                 s,
                 [](const GameState& candidate) { return candidate.hasWon; },
@@ -1859,7 +1899,7 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
                     }
                 } else {
                     std::string moves = SolveExactPlacements(
-                        s, placements, goal, true, 5000, cancel, progress, currentAttempt);
+                        s, placements, goal, nullptr, 5000, cancel, progress, currentAttempt);
                     GameState replayed;
                     if (!moves.empty() && moves != "Solver cancelled" &&
                         ReplayConcreteMoves(s, moves, replayed) && goal(replayed)) {
@@ -1879,7 +1919,8 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
                     visited.insert(h);
 
                     ConcreteTransition finish;
-                    if (HasWalkableWinTarget(transition.state)) {
+                    if (transition.state.hasWon) finish = {true, transition.state, ""};
+                    else if (HasWalkableWinTarget(transition.state)) {
                         finish = FindConcreteTransition(
                             transition.state,
                             [](const GameState& candidate) { return candidate.hasWon; },
@@ -1893,7 +1934,8 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
                         immediateSolution = current.plan + stepDesc + "\n -> Reach WIN\nMOVES: " +
                                             current.moves + transition.moves + finish.moves;
                         std::vector<std::string> steps = ParsePlan(current.plan + stepDesc + "\n -> Reach WIN");
-                        if (!IsRedundant(steps)) foundPlans.push_back(steps);
+                        if (IsRedundant(steps)) return false;
+                        foundPlans.push_back(steps);
                         return true;
                     }
 
@@ -2043,7 +2085,7 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
             // any legal push is eligible when it expands reachable space or
             // improves proximity to WIN. The successor returns to this same
             // high-level planner rather than entering a rule-specific solver.
-            if (current.preferBoardActions) {
+            if (current.preferBoardActions && !current.resume) {
                 size_t reachableBefore = static_cast<size_t>(
                     std::count(reachable.begin(), reachable.end(), true));
                 int heuristicBefore = GetHeuristic(s, nullptr);
@@ -2116,6 +2158,8 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
                     }
                     std::string boardHash = GetLogicHash(bestBoardAction.state);
                     if (visited.insert(boardHash).second) {
+                        current.preferBoardActions = false;
+                        deferred.push_back(current);
                         q.push_front({bestBoardAction.state, current.plan + action,
                                       current.moves + bestBoardAction.moves, "", "", true});
                         std::cout << "  [Logic] Push " << GetElementName(bestPushedElement)
@@ -2126,7 +2170,7 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
             }
 
             // STRATEGY 1: Break Active Rule
-            for(size_t i=0; i<currentlyActive.size(); i++) {
+            for(size_t i=0; !current.resume && i<currentlyActive.size(); i++) {
                 if (currentlyActive[i].ToString() == current.lastFormedRule) continue;
                 std::vector<Rule> nextRules = currentlyActive;
                 nextRules.erase(nextRules.begin() + i);
@@ -2148,7 +2192,8 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
             }
             
             // STRATEGY 2: Form New Rule (from Inventory)
-            for(const auto& p : potentialRules) {
+            for(size_t index = current.nextRule; index < potentialRules.size(); ++index) {
+                const auto& p = potentialRules[index];
                 if (p.ToString() == current.lastBrokenRule) continue;
                 // Check if p is already active
                 bool active = false;
@@ -2163,7 +2208,13 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
                         return immediateSolution;
                     }
                     if (cancel && cancel->load()) return "Solver cancelled";
-                    if (enqueuedUsefulTransition) break;
+                    if (enqueuedUsefulTransition) {
+                        // Resume after this rule, including the later strategies.
+                        current.resume = true;
+                        current.nextRule = index + 1;
+                        deferred.push_back(std::move(current));
+                        break;
+                    }
                 }
             }
 
@@ -2391,7 +2442,9 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
                         }
                         
                         if(isSinkTarget || isHazardTarget) {
-                            int bestAmmoIdx = -1;
+                            // A PUSH target moves away and STOP prevents overlap.
+                            if (HasProp(s, targetElem, P_PUSH) || HasProp(s, targetElem, P_STOP)) continue;
+                            std::vector<std::pair<int, size_t>> candidates;
                             for(size_t k=0; k<ammoList.size(); k++) {
                                 if (ammoList[k].x == x && ammoList[k].y == y) continue; // Don't push into self
                                 if (isHazardTarget && !ammoList[k].isSink) continue; // Hazards require Sink Ammo
@@ -2399,33 +2452,28 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
                                 if (ammoReach[k].empty()) ammoReach[k] = GetPushableReach(s, ammoList[k].x, ammoList[k].y);
                                 
                                 if (ammoReach[k][y * currentWidth + x]) {
-                                    bestAmmoIdx = k;
-                                    break;
+                                    candidates.emplace_back(std::abs(ammoList[k].x-x) + std::abs(ammoList[k].y-y), k);
                                 }
                             }
                             
-                            if(bestAmmoIdx != -1) {
-                                const auto& a = ammoList[bestAmmoIdx];
-                                int initialAmmoCount = CountElement(s, a.elem);
-                                int initialTargetCount = CountElement(s, targetElem);
-                                int ammoReduction = (a.elem == targetElem) ? 2 : 1;
-                                auto neutralized = [&](const GameState& candidate) {
-                                    if (a.elem == targetElem) {
-                                        return CountElement(candidate, a.elem) <= initialAmmoCount - ammoReduction;
-                                    }
-                                    return CountElement(candidate, a.elem) < initialAmmoCount &&
-                                           CountElement(candidate, targetElem) < initialTargetCount;
-                                };
+                            std::sort(candidates.begin(), candidates.end());
+                            std::set<int> tried;
+                            for (const auto& candidate : candidates) {
+                                const auto& a = ammoList[candidate.second];
+                                if (!tried.insert(a.elem).second) continue;
+                                if (cancel && cancel->load()) return "Solver cancelled";
+                                SinkEvent collision{y * currentWidth + x, isSinkTarget ? targetElem : a.elem,
+                                                    isSinkTarget ? a.elem : targetElem};
                                 std::string action = isSinkTarget ? " into " : " to neutralize ";
                                 std::string attempt = "Trying: Push " + GetElementName(a.elem) +
                                                       action + GetElementName(targetElem);
                                 std::string moves = SolveExactPlacements(
-                                    s, {{a.elem, x, y}}, neutralized, false, 5000,
+                                    s, {{a.elem, x, y}}, {}, &collision, 5000,
                                     cancel, progress, attempt);
                                 ConcreteTransition transition;
                                 GameState replayed;
                                 if (!moves.empty() && moves != "Solver cancelled" &&
-                                    ReplayConcreteMoves(s, moves, replayed) && neutralized(replayed)) {
+                                    ReplayConcreteMoves(s, moves, replayed, &collision)) {
                                     transition = {true, std::move(replayed), std::move(moves)};
                                 }
                                 if (!transition.found || transition.moves.empty()) continue;
@@ -2437,6 +2485,7 @@ std::string LogicSolver::NextSolution(const std::atomic<bool>* cancel,
                                                   current.plan + "\n -> Push " + GetElementName(a.elem) + action + GetElementName(targetElem),
                                                   current.moves + transition.moves});
                                     std::cout << "  [Logic] Push " << GetElementName(a.elem) << action << GetElementName(targetElem) << std::endl;
+                                    break;
                                 }
                             }
                         }
