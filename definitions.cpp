@@ -44,7 +44,26 @@ void InitRegistry() {
     registry[TEXT_SKULL] = { TEXT_SKULL, "TEXT_SKULL", "SKULL", TYPE_TEXT_NOUN, 'u', C_DEFEAT, false, SKULL, P_NONE };
     registry[TEXT_LAVA]  = { TEXT_LAVA, "TEXT_LAVA", "LAVA", TYPE_TEXT_NOUN, 'l', C_LAVA, false, LAVA, P_NONE };
 
+    constexpr const char* names[] = {
+        "ICE", "KEKE", "GRASS", "TILE", "CLOUD", "PILLAR", "ROSE", "FUNGUS",
+        "STAR", "HAND", "FRUIT", "LOVE", "DOOR", "DUST", "GHOST", "TREE", "KEY",
+        "BOX", "BELT", "FLOWER", "ME", "MOON", "FENCE", "HEDGE", "ORB", "BRICK",
+        "STATUE", "LINE"
+    };
+    constexpr char symbols[] = "!$%()*+,-/0123456789:;<>?@ACDEGHIJKMNOPQTUVXYZ^_`cegjoqvxz{|}";
+    static_assert(sizeof(names)/sizeof(*names) == LINE-ICE+1 && sizeof(symbols) > 2*(LINE-ICE+1));
+    static_assert(TEXT_AND < 100 && TEXT_LINE-TEXT_ICE == LINE-ICE);
+    for (int obj = ICE; obj <= LINE; ++obj) {
+        int index = obj-ICE, word = TEXT_ICE+index;
+        std::string name = names[index];
+        COLORREF color = RGB(116 + index*79%136, 210 - index*37%100, 251 - index*61%140);
+        if (obj == GRASS) color = RGB(89, 189, 80);
+        registry[obj] = {obj, name, name, TYPE_OBJECT, symbols[2*index], color, false, word, P_NONE};
+        registry[word] = {word, "TEXT_"+name, name, TYPE_TEXT_NOUN, symbols[2*index+1], color, false, obj, P_NONE};
+    }
+
     // Text Operators
+    registry[TEXT_AND] = { TEXT_AND, "AND", "AND", TYPE_TEXT_OP, '&', C_TEXT_WHITE, false, 0, P_NONE };
     registry[TEXT_IS] = { TEXT_IS, "IS", "IS", TYPE_TEXT_OP, 'i', C_TEXT_WHITE, false, 0, P_NONE };
 
     // Text Properties

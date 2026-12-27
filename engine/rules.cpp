@@ -1,4 +1,5 @@
 #include "../game.h"
+#include "sentences.h"
 #include <algorithm>
 
 // --- RULE PARSER ---
@@ -6,52 +7,17 @@ void ParseRules(GameState& state) {
     for (int i = 0; i < 100; i++) state.propertyMap[i] = 0;
     state.transformRules.clear();
 
-    auto CheckRule = [&](int n, int i, int p) {
-        if (IsNoun(n) && i == TEXT_IS) {
-            if (IsProperty(p)) state.propertyMap[TextToElement(n)] |= TextToProp(p);
-            else if (IsNoun(p)) {
-                std::pair<int,int> rule{TextToElement(n), TextToElement(p)};
-                auto& rules = state.transformRules;
-                if (std::find(rules.begin(), rules.end(), rule) == rules.end())
-                    rules.push_back(rule);
-            }
+    VisitRules(state, [&](int noun, int predicate, int, int, int, int, int, int) {
+        int from = TextToElement(noun);
+        if (IsProperty(predicate)) {
+            state.propertyMap[from] |= TextToProp(predicate);
+        } else {
+            auto rule = std::make_pair(from, TextToElement(predicate));
+            auto& rules = state.transformRules;
+            if (std::find(rules.begin(), rules.end(), rule) == rules.end())
+                rules.push_back(rule);
         }
-    };
-
-    // Horizontal
-    for (int y = 0; y < currentHeight; y++) {
-        for (int x = 0; x < currentWidth - 2; x++) {
-            Cell& midCell = GetCell(state, x+1, y);
-            if (midCell.objects.empty()) continue;
-
-            int mid = midCell.objects[0].element;
-            if (mid != TEXT_IS) continue;
-
-            Cell& left = GetCell(state, x, y);
-            Cell& right = GetCell(state, x+2, y);
-
-            if (!left.objects.empty() && !right.objects.empty()) {
-                CheckRule(left.objects[0].element, mid, right.objects[0].element);
-            }
-        }
-    }
-    // Vertical
-    for (int x = 0; x < currentWidth; x++) {
-        for (int y = 0; y < currentHeight - 2; y++) {
-            Cell& midCell = GetCell(state, x, y+1);
-            if (midCell.objects.empty()) continue;
-
-            int mid = midCell.objects[0].element;
-            if (mid != TEXT_IS) continue;
-
-            Cell& up = GetCell(state, x, y);
-            Cell& down = GetCell(state, x, y+2);
-
-            if (!up.objects.empty() && !down.objects.empty()) {
-                CheckRule(up.objects[0].element, mid, down.objects[0].element);
-            }
-        }
-    }
+    });
 }
 
 bool HasProp(const GameState& state, int e, PropFlags f) {

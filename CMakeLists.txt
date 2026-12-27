@@ -9,6 +9,7 @@ add_library(baba_core STATIC
     definitions.cpp
     engine/interactions.cpp
     engine/levels.cpp
+    engine/campaign.cpp
     engine/rules.cpp
     solver/basic_search.cpp
     solver/board_actions.cpp
@@ -27,7 +28,7 @@ add_library(baba_core STATIC
     solver/rules.cpp
     solver/transitions.cpp
 )
-target_link_libraries(baba_core PUBLIC user32 gdi32)
+target_link_libraries(baba_core PUBLIC user32 gdi32 gdiplus)
 
 add_library(baba_ui STATIC
     ui/editor.cpp
@@ -35,8 +36,9 @@ add_library(baba_ui STATIC
     ui/rendering.cpp
     ui/solver_controller.cpp
     ui/window.cpp
+    ui/campaign_menu.cpp
 )
-target_link_libraries(baba_ui PUBLIC baba_core)
+target_link_libraries(baba_ui PUBLIC baba_core comdlg32)
 
 add_executable(main WIN32 main.cpp)
 target_link_libraries(main PRIVATE baba_ui)

@@ -1,6 +1,7 @@
 #include "../solver.h"
 #include "../solver/transitions.h"
 #include "../levels.h"
+#include "../engine/campaign.h"
 
 #include <algorithm>
 #include <atomic>
@@ -516,9 +517,80 @@ static void TestWallsOfGold() {
     std::cout << "Walls of Gold solved in " << moves.size() << " moves\n";
 }
 
+static void TestCompoundRules() {
+    currentWidth = 1;
+    currentHeight = 7;
+    GameState board;
+    board.grid.resize(7);
+    int words[] = {TEXT_ICE, TEXT_AND, TEXT_KEKE, TEXT_IS, TEXT_YOU, TEXT_AND, TEXT_WIN};
+    board.grid[0].objects.push_back({ROCK});
+    for (int i=0; i<7; ++i) board.grid[i].objects.push_back({words[i]});
+    ParseRules(board);
+    for (int noun : {ICE, KEKE}) {
+        Require(HasProp(board,noun,P_YOU) && HasProp(board,noun,P_WIN), "AND did not distribute");
+        Require(!HasProp(board,noun,P_PUSH), "ordinary object treated as text");
+    }
+    board.grid[1].objects.clear();
+    board.grid[5].objects.clear();
+    ParseRules(board);
+    Require(!HasProp(board,ICE,P_YOU) && HasProp(board,KEKE,P_YOU) &&
+            !HasProp(board,KEKE,P_WIN), "broken AND still active");
+}
+
+static void TestCampaign(const char* root) {
+    auto entries = ReadCampaign(root);
+    int supported = 0;
+    bool intro = false, volcano = false, walls = false, yard = false;
+    for (auto& entry : entries) {
+        if (!entry.reason.empty()) continue;
+        ++supported;
+        std::cout << entry.world << " " << entry.number << " " << entry.board.title << '\n';
+        levels.push_back(entry.board);
+        LoadLevel(static_cast<int>(levels.size())-1, nullptr);
+        RequireDerivedStateMatchesBoard(currentState);
+        if (entry.id == "90level") volcano = HasProp(currentState, LAVA, P_HOT);
+        if (entry.id == "6level") {
+            const auto& colors = entry.board.colors;
+            Require(colors.at(WALL).normal == RGB(41,49,65) &&
+                    colors.at(GRASS).normal == RGB(48,56,36) &&
+                    colors.at(TEXT_GRASS).normal == RGB(75,92,28) &&
+                    colors.at(TEXT_GRASS).active == RGB(165,177,63),
+                    "Grass Yard palette mismatch");
+            auto count = [](const auto& tiles, int element) {
+                return std::count_if(tiles.begin(), tiles.end(),
+                    [element](auto tile) { return tile.second == element; });
+            };
+            yard = count(entry.board.scenery, WALL) == 44 &&
+                   count(entry.board.objects, GRASS) == 15 &&
+                   count(entry.board.objects, TEXT_GRASS) == 1;
+        }
+        if (entry.id == "56level")
+            walls = HasProp(currentState, WALL, P_STOP) && HasProp(currentState, ICE, P_STOP);
+        if (entry.id == "0level" || entry.id == "90level" || entry.id == "56level") {
+            if (entry.id == "0level") {
+                intro = currentWidth == 33 && currentHeight == 18 && HasProp(currentState, BABA, P_YOU);
+            }
+            auto start = currentState;
+            std::atomic<bool> cancel{false};
+            int checks = 0;
+            auto moves = ExtractMoves(LogicSolver(start).NextSolution(&cancel,
+                [&](const GameState&, const SolverProgress&) { if (++checks > 100000) cancel = true; }));
+            Require(ReplayMoves(start, moves).hasWon, "imported campaign replay failed");
+            std::cout << "Winning replay: " << moves.size() << " moves\n";
+        }
+    }
+    std::cout << supported << " playable of " << entries.size() << '\n';
+    Require(yard, "Grass Yard scenery or grass tiles missing");
+    Require(intro && volcano && walls, "campaign compatibility check failed");
+}
+
 int main(int argc, char** argv) {
     try {
         InitLevels();
+        if (argc == 3 && std::string(argv[1]) == "campaign") {
+            TestCampaign(argv[2]);
+            return 0;
+        }
         if (argc > 1 && std::string(argv[1]) == "regular") { TestWallsOfGold(); return 0; }
         if (argc > 1 && std::string(argv[1]) == "gold") { TestWallsOfGoldSmall(); return 0; }
         Require(!levels.empty(), "no levels were loaded; run tests from the project directory");
@@ -560,6 +632,7 @@ int main(int argc, char** argv) {
         TestCleanupSafety();
         TestWallsOfGoldSmall();
         TestWallsOfGold();
+        TestCompoundRules();
         std::cout << "solver tests passed\n";
         return 0;
     } catch (const std::exception& error) {

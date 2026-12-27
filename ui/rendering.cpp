@@ -1,5 +1,7 @@
 #include "window.h"
 #include "playback.h"
+#include "../levels.h"
+#include "../engine/sentences.h"
 #include <cstring>
 
 void DrawRect(HDC hdc, int x, int y, COLORREF bgColor, const char* text, COLORREF textColor, bool transparent) {
@@ -59,11 +61,37 @@ void PaintGame(HWND hwnd) {
     PAINTSTRUCT ps;
     HDC hdc = BeginPaint(hwnd, &ps);
 
-    // Draw BG
-    HBRUSH bg = CreateSolidBrush(C_BG);
+    const LevelDef* board = nullptr;
+    if (!isEditorMode && currentLevelIndex >= 0 && currentLevelIndex < levels.size()) {
+        const auto& level = levels[currentLevelIndex];
+        if (level.width == currentWidth && level.height == currentHeight) board = &level;
+    }
+    auto color = [&](int element, bool active = false) {
+        if (board) {
+            auto it = board->colors.find(element);
+            if (it != board->colors.end()) return active ? it->second.active : it->second.normal;
+        }
+        return element == EMPTY ? C_BG : GetElementDef(element).color;
+    };
+    std::vector<bool> activeWords;
+    if (board && !board->colors.empty()) {
+        activeWords.resize(currentState.grid.size());
+        VisitRules(currentState, [&](int, int, int x, int y, int, int, int endX, int endY) {
+            int step = x == endX ? currentWidth : 1;
+            for (int i = y*currentWidth+x; i <= endY*currentWidth+endX; i += step)
+                activeWords[i] = true;
+        });
+    }
+    HBRUSH bg = CreateSolidBrush(color(EMPTY));
     RECT rc; GetClientRect(hwnd, &rc);
     FillRect(hdc, &rc, bg);
     DeleteObject(bg);
+
+    // Paint inert scenery first so it never obscures players or words.
+    if (board) {
+        for (auto [cell, element] : board->scenery)
+            DrawRect(hdc, cell % currentWidth, cell / currentWidth, color(element), nullptr, 0, false);
+    }
 
     // Draw Grid
     for (int y = 0; y < currentHeight; y++) {
@@ -75,6 +103,11 @@ void PaintGame(HWND hwnd) {
                 const char* t = nullptr;
                 bool transparent = false;
                 GetDrawParams(obj.element, bg, txt, t, transparent);
+                if (!activeWords.empty()) {
+                    auto shade = color(obj.element, activeWords[y*currentWidth+x]);
+                    if (transparent) txt = shade;
+                    else bg = shade;
+                }
                 DrawRect(hdc, x, y, bg, t, txt, transparent);
             }
         }

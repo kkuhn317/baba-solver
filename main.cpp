@@ -32,6 +32,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR args, int nShow) {
     std::cout << "G      : Toggle Grid" << std::endl;
     std::cout << "1-9, 0 : Load Level 1-10" << std::endl;
     std::cout << "PgUp/Dn: Cycle Levels" << std::endl;
+    std::cout << "F2     : Browse Baba Is You campaign" << std::endl;
     std::cout << "----------------------------" << std::endl;
     std::cout << "S      : Run Basic Solver (BFS)" << std::endl;
     std::cout << "P      : Run Push-Optimized Solver" << std::endl;
@@ -53,7 +54,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR args, int nShow) {
 
     int initialWidth = 20 * TILE_SIZE + 20;
     int initialHeight = 12 * TILE_SIZE + 40 + CONTROL_BAR_HEIGHT;
-    HWND hwnd = CreateWindowEx(0, "BabaClass", "Native Baba", WS_OVERLAPPEDWINDOW, 100, 100,
+    HWND hwnd = CreateWindowEx(0, "BabaClass", "Native Baba  |  F2 Campaign", WS_OVERLAPPEDWINDOW, 100, 100,
         initialWidth, initialHeight, 0, 0, hInst, 0);
 
     hSolutionButton = CreateWindowA("BUTTON", "View Solution",

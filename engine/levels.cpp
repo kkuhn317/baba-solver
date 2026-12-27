@@ -61,8 +61,8 @@ void LoadLevel(int idx, HWND hwnd) {
     const auto& levelDef = levels[idx];
     const auto& mapData = levelDef.layout;
 
-    currentHeight = mapData.size();
-    currentWidth = GridWidth(mapData);
+    currentHeight = levelDef.height ? levelDef.height : static_cast<int>(mapData.size());
+    currentWidth = levelDef.width ? levelDef.width : GridWidth(mapData);
     initialWidth = currentWidth;
     initialHeight = currentHeight;
 
@@ -76,7 +76,9 @@ void LoadLevel(int idx, HWND hwnd) {
     initialLevelState.hasWon = false;
     undoStack.clear();
 
-    for(int y=0; y<currentHeight; y++) {
+    for (auto [index, element] : levelDef.objects)
+        initialLevelState.grid[index].objects.push_back({element});
+    for(int y=0; y<static_cast<int>(mapData.size()); y++) {
         for(int x=0; x<static_cast<int>(mapData[y].size()); x++) {
             int elem = charToElem.count(mapData[y][x]) ? charToElem[mapData[y][x]] : EMPTY;
             if (elem != EMPTY) {

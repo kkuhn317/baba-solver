@@ -1,5 +1,34 @@
 # Baba solver
 
+## Loading the Steam campaign
+
+Press **F2** in play mode and pick a puzzle under **Playable levels** or
+browse by world. The world menus also show unavailable puzzles. Select one
+to see the missing words or file error. After choosing a puzzle, Page Up
+and Page Down cycle through local levels and the playable campaign set.
+Press **L** to run the logic solver.
+
+The reader looks in `C:\Program Files (x86)\Steam\steamapps\common\Baba Is You`.
+For a different library, select **Choose installation** and open the game's
+`Data\values.lua`. The reader uses the 64-bit zlib DLL installed with Git
+for Windows at `C:\Program Files\Git\mingw64\bin\zlib1.dll`.
+It reads the base campaign in memory and leaves the installation untouched.
+
+Compatibility is based on the words found on each board. The reader displays
+known objects with no matching word as background scenery outside the solver
+state, reads level colors from the installed PNG palettes and tile overrides,
+strips the map border and preserves stacked
+pieces. The engine reads AND lists of subjects and predicates. The logic
+solver still plans new rules primarily as three-word sentences. A playable
+rating does not guarantee a solution or identical behavior in the Steam game.
+
+After `build test`, run the optional installation check from Command Prompt
+to verify loading and winning replays for the intro, Volcano and Walls of Gold.
+
+```bat
+build\msvc\solver_tests.exe campaign "C:\Program Files (x86)\Steam\steamapps\common\Baba Is You"
+```
+
 ## Finding the code
 
 Start with [solver/logic.cpp](solver/logic.cpp). `NextSolution` takes a board

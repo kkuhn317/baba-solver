@@ -8,6 +8,7 @@ constexpr UINT_PTR SOLUTION_TIMER_ID = 1;
 constexpr int ID_VIEW_SOLUTION = 1001;
 
 void RestoreGameWindowTitle(HWND hwnd);
+void ShowCampaign(HWND hwnd);
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 LRESULT CALLBACK PaletteProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 void ExportLevel();

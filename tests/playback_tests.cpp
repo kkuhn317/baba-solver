@@ -11,6 +11,13 @@ static void Require(bool ok, const char* error) {
 int main() {
     try {
         InitLevels();
+        COLORREF bg{}, fg{};
+        const char* label = nullptr;
+        bool transparent = false;
+        GetDrawParams(TEXT_GRASS, bg, fg, label, transparent);
+        Require(label && std::string(label) == "GRASS", "missing grass word label");
+        GetDrawParams(GRASS, bg, fg, label, transparent);
+        Require(!label && !transparent, "grass object looks like a word");
         Require(levels.size() >= 2, "run from project directory");
         LoadLevel(0, nullptr);
         WNDCLASSA wc{};

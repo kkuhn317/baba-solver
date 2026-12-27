@@ -10,8 +10,12 @@ int lastEditX = -1;
 int lastEditY = -1;
 
 void RestoreGameWindowTitle(HWND hwnd) {
+    if (currentLevelIndex >= 0 && currentLevelIndex < levels.size() && !levels[currentLevelIndex].title.empty()) {
+        SetWindowTextA(hwnd, ("Native Baba - " + levels[currentLevelIndex].title + "  |  F2 Campaign").c_str());
+        return;
+    }
     char title[64];
-    sprintf_s(title, "Native Baba - Level %d", currentLevelIndex + 1);
+    sprintf_s(title, "Native Baba - Level %d  |  F2 Campaign", currentLevelIndex + 1);
     SetWindowTextA(hwnd, title);
 }
 
@@ -92,6 +96,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             return 0;
         }
         int dx=0, dy=0;
+        if (wParam == VK_F2 && !isEditorMode) {
+            if (!(lParam & (1L << 30))) ShowCampaign(hwnd);
+            return 0;
+        }
         if(wParam == VK_LEFT) dx=-1;
         if(wParam == VK_RIGHT) dx=1;
         if(wParam == VK_UP) dy=-1;
@@ -101,6 +109,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             if (level < levels.size()) {
                 ClearSolution();
                 LoadLevel(level, hwnd);
+                RestoreGameWindowTitle(hwnd);
                 InvalidateRect(hwnd, NULL, TRUE);
             }
             return 0;
@@ -111,6 +120,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 int nextLevel = (currentLevelIndex + delta + (int)levels.size()) % (int)levels.size();
                 ClearSolution();
                 LoadLevel(nextLevel, hwnd);
+                RestoreGameWindowTitle(hwnd);
                 InvalidateRect(hwnd, NULL, TRUE);
             }
             return 0;
@@ -246,9 +256,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 currentState = MakeMove(currentState, dx, dy);
             }
             // Update Title
-            char buf[64];
-            sprintf_s(buf, "Native Baba - Level %d", currentLevelIndex + 1);
-            SetWindowTextA(hwnd, buf);
+            RestoreGameWindowTitle(hwnd);
             InvalidateRect(hwnd, NULL, TRUE);
             }
         }

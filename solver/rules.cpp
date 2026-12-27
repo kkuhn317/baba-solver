@@ -1,4 +1,5 @@
 #include "rules.h"
+#include "../engine/sentences.h"
 #include "heuristics.h"
 #include <algorithm>
 #include <set>
@@ -77,34 +78,9 @@ std::vector<Rule> GetPotentialRules(const GameState& s) {
 
 std::vector<RuleLoc> GetRuleLocations(const GameState& state) {
     std::vector<RuleLoc> rules;
-    // Horizontal
-    for (int y = 0; y < currentHeight; y++) {
-        for (int x = 0; x < currentWidth - 2; x++) {
-            const Cell& mid = GetCell(state, x+1, y);
-            if (mid.objects.empty() || mid.objects[0].element != TEXT_IS) continue;
-            const Cell& left = GetCell(state, x, y);
-            const Cell& right = GetCell(state, x+2, y);
-            if (!left.objects.empty() && !right.objects.empty()) {
-                if (IsNoun(left.objects[0].element) && (IsProperty(right.objects[0].element) || IsNoun(right.objects[0].element))) {
-                    rules.push_back({left.objects[0].element, right.objects[0].element, x, y, x+1, y, x+2, y});
-                }
-            }
-        }
-    }
-    // Vertical
-    for (int x = 0; x < currentWidth; x++) {
-        for (int y = 0; y < currentHeight - 2; y++) {
-            const Cell& mid = GetCell(state, x, y+1);
-            if (mid.objects.empty() || mid.objects[0].element != TEXT_IS) continue;
-            const Cell& up = GetCell(state, x, y);
-            const Cell& down = GetCell(state, x, y+2);
-            if (!up.objects.empty() && !down.objects.empty()) {
-                if (IsNoun(up.objects[0].element) && (IsProperty(down.objects[0].element) || IsNoun(down.objects[0].element))) {
-                    rules.push_back({up.objects[0].element, down.objects[0].element, x, y, x, y+1, x, y+2});
-                }
-            }
-        }
-    }
+    VisitRules(state, [&](int n, int p, int a, int b, int x, int y, int c, int d) {
+        rules.push_back({n,p,a,b,x,y,c,d});
+    });
     return rules;
 }
 
