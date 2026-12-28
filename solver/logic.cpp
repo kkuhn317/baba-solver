@@ -60,7 +60,7 @@ std::string LogicSolver::Expansion::Run(int iterations) {
 
     if (!current.resume && !current.triedUnlock) {
         current.triedUnlock = true;
-        if (TryUnlock() || PrepareUnlock()) {
+        if (TryUnlock() || PrepareUnlock() || TrySinkHazard()) {
             solver.deferred.push_back(std::move(current));
             return {};
         }

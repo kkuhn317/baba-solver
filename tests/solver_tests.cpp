@@ -623,7 +623,7 @@ static void TestCampaign(const char* root) {
     int supported = 0;
     bool intro = false, volcano = false, walls = false, yard = false;
     int lockReplays = 0;
-    bool lockedIn = false;
+    bool lockedIn = false, turns = false;
     for (auto& entry : entries) {
         if (!entry.reason.empty()) continue;
         ++supported;
@@ -651,14 +651,15 @@ static void TestCampaign(const char* root) {
             walls = HasProp(currentState, WALL, P_STOP) && HasProp(currentState, ICE, P_STOP);
         const bool lockPuzzle = entry.id == "209level" || entry.id == "15level" || entry.id == "166level";
         if (entry.id == "0level" || entry.id == "90level" || entry.id == "56level" ||
-            entry.id == "8level" || lockPuzzle) {
+            entry.id == "8level" || entry.id == "212level" || lockPuzzle) {
             if (entry.id == "0level") {
                 intro = currentWidth == 33 && currentHeight == 18 && HasProp(currentState, BABA, P_YOU);
             }
             auto start = currentState;
             std::atomic<bool> cancel{false};
             int checks = 0;
-            int budget = entry.id == "8level" ? 1000 : (lockPuzzle ? 5000 : 100000);
+            int budget = entry.id == "8level" ? 1000 :
+                         (lockPuzzle || entry.id == "212level" ? 5000 : 100000);
             auto result = LogicSolver(start).NextSolution(&cancel,
                 [&](const GameState&, const SolverProgress&) { if (++checks > budget) cancel = true; });
             Require(!cancel, entry.board.title + " exceeded its search budget");
@@ -666,6 +667,7 @@ static void TestCampaign(const char* root) {
             Require(ReplayMoves(start, moves).hasWon, "imported campaign replay failed");
             if (lockPuzzle) ++lockReplays;
             if (entry.id == "8level") lockedIn = true;
+            if (entry.id == "212level") turns = true;
             std::cout << "Winning replay: " << moves.size() << " moves\n";
         }
     }
@@ -673,6 +675,7 @@ static void TestCampaign(const char* root) {
     Require(supported >= 35, "expected campaign vocabulary coverage");
     Require(lockReplays == 3, "missing Lock, Novice Locksmith or Burglary replay");
     Require(lockedIn, "missing Locked In replay");
+    Require(turns, "missing Turns replay");
     Require(yard, "Grass Yard scenery or grass tiles missing");
     Require(intro && volcano && walls, "campaign compatibility check failed");
 }

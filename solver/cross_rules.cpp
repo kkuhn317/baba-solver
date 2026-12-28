@@ -1,4 +1,5 @@
 #include "expansion.h"
+#include "pathfinding.h"
 #include <algorithm>
 
 bool LogicSolver::Expansion::TryCrossRules(bool priorityOnly) {
@@ -7,6 +8,38 @@ bool LogicSolver::Expansion::TryCrossRules(bool priorityOnly) {
     // When the last key is gone, replace its shared noun to give an
     // available object both PUSH and the missing unlocking property.
     if (priorityOnly) {
+        // Extend a YOU sentence toward an object on the winning side
+        // of a barrier, even when the original sentence is immovable.
+        for (const auto& r : currentLocs) {
+            if (r.prop != TEXT_YOU || !accessible[r.y1*currentWidth+r.x1]) continue;
+            int dx = r.x2 != r.x1, dy = r.y2 != r.y1;
+            int x = r.x1-2*dx, y = r.y1-2*dy;
+            if (x<0 || y<0 || !textReachability.count(TEXT_AND)) continue;
+            for (const auto& [noun,masks] : textReachability) {
+                if (!IsNoun(noun) || IsRuleActive(s,{noun,TEXT_YOU})) continue;
+                if (std::none_of(masks.begin(), masks.end(), [&](const auto& mask) {
+                    return mask[y*currentWidth+x];
+                })) continue;
+                int object = TextToElement(noun);
+                std::vector<std::pair<int,int>> starts;
+                for (int i=0; i<s.grid.size(); ++i)
+                    if (!reachable[i]) for (auto o : s.grid[i].objects)
+                        if (o.element == object) starts.emplace_back(i%currentWidth,i/currentWidth);
+                if (starts.empty()) continue;
+                auto region = GetReachableCells(s,starts);
+                bool win = false;
+                for (int i=0; i<s.grid.size(); ++i)
+                    if (region[i]) for (auto o : s.grid[i].objects)
+                        if (HasProp(s,o.element,P_WIN)) win = true;
+                if (!win) continue;
+                auto rules = currentlyActive;
+                rules.push_back({noun,TEXT_YOU});
+                if (TryPushState(rules, "\n -> Form " + GetSolverName(noun) + " AND " +
+                                 GetSolverName(r.noun) + " IS YOU",
+                                 {{noun,x,y},{TEXT_AND,x+dx,y+dy}})) return true;
+                if (enqueuedUsefulTransition || (cancel && cancel->load())) return false;
+            }
+        }
         for (const auto& anchor : currentLocs) {
             if (anchor.prop != TEXT_OPEN && anchor.prop != TEXT_SHUT) continue;
             int key = TextToElement(anchor.noun);

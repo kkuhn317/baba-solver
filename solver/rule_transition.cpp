@@ -105,6 +105,23 @@ bool LogicSolver::Expansion::TryPushState(
         // Try spare words before borrowing from another rule. Relocation
         // deliberately reuses active words, so only protect its partner.
         std::string moves;
+        // Feed a pair into a narrow sentence from the side. Stage both
+        // words in reading order before pushing them together.
+        if (placements.size() == 2 && std::get<0>(placements[1]) == TEXT_AND) {
+            auto [noun,x,y] = placements[0];
+            auto [word,u,v] = placements[1];
+            int dx = u-x, dy = v-y;
+            if (((dx == 1 && dy == 0) || (dx == 0 && dy == 1)) && x >= 2*dx && y >= 2*dy) {
+                auto stage = SolveExactPlacements(s, {{noun,x-2*dx,y-2*dy},{word,x-dx,y-dy}},
+                    [](const GameState&) { return true; }, nullptr, 100, cancel, progress, currentAttempt);
+                GameState staged;
+                if (!stage.empty() && stage != "Solver cancelled" && ReplayConcreteMoves(s,stage,staged)) {
+                    auto finish = SolveExactPlacements(staged, placements, goal, nullptr, 100,
+                                                       cancel, progress, currentAttempt);
+                    if (!finish.empty() && finish != "Solver cancelled") moves = stage + finish;
+                }
+            }
+        }
         // In dense fields try carrying text through existing gaps before
         // expanding all ways to rearrange the surrounding pushable pieces.
         auto stationary = reserved;
@@ -113,7 +130,7 @@ bool LogicSolver::Expansion::TryPushState(
                 if (object.element < TEXT_BABA && HasProp(s, object.element, P_PUSH))
                     stationary.insert(cell);
         }
-        if (stationary.size() >= reserved.size() + 8) {
+        if (moves.empty() && stationary.size() >= reserved.size() + 8) {
             moves = SolveExactPlacements(s, placements, [&](const GameState& b) {
                 return goal(b) && (reserved.empty() || IsRuleActive(b, {target.noun, partner}));
             }, nullptr, 600, cancel, progress, currentAttempt, stationary);

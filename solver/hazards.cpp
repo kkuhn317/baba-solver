@@ -55,6 +55,55 @@ bool LogicSolver::Expansion::TryUnlock() {
     return found;
 }
 
+// Extend a PUSH sentence with AND SINK, borrowing SINK from another
+// object if necessary. Commit only after replaying the actual collision.
+bool LogicSolver::Expansion::TrySinkHazard() {
+    if (!movableInventory.count(TEXT_AND) || !textReachability.count(TEXT_SINK)) return false;
+    std::vector<std::pair<int,int>> hazards;
+    std::set<int> movers;
+    for (int i = 0; i < s.grid.size(); ++i) {
+        for (auto o : s.grid[i].objects) {
+            int e = o.element;
+            if (e >= TEXT_BABA) continue;
+            if (accessible[i] && HasProp(s,e,P_PUSH)) movers.insert(e);
+            if (HasProp(s,e,P_DEFEAT) && !(s.propertyMap[e] & (P_PUSH | P_STOP)))
+                hazards.emplace_back(i,e);
+        }
+    }
+    if (hazards.empty()) return false;
+    for (const auto& r : currentLocs) {
+        int mover = TextToElement(r.noun);
+        if (r.prop != TEXT_PUSH || !movers.count(mover) || HasProp(s,mover,P_SINK)) continue;
+        int dx = r.x3 != r.x2, dy = r.y3 != r.y2;
+        int x = r.x3 + dx, y = r.y3 + dy;
+        if (x+dx >= currentWidth || y+dy >= currentHeight) continue;
+        std::set<int> reserved{r.y1*currentWidth+r.x1, r.y2*currentWidth+r.x2, r.y3*currentWidth+r.x3};
+        auto ready = [&](const GameState& b) {
+            return HasProp(b,mover,P_PUSH) && HasProp(b,mover,P_SINK);
+        };
+        std::string form = "Form " + GetSolverName(r.noun) + " IS PUSH AND SINK";
+        auto moves = SolveExactPlacements(s, {{TEXT_AND,x,y},{TEXT_SINK,x+dx,y+dy}},
+            ready, nullptr, 300, cancel, progress, "Trying: " + form, reserved);
+        GameState prepared;
+        if (cancel && cancel->load()) return false;
+        if (moves.empty() || !ReplayConcreteMoves(s,moves,prepared) || !ready(prepared)) continue;
+        for (auto [cell,target] : hazards) {
+            CollisionEvent hit{cell,mover,target};
+            std::string push = "Push " + GetElementName(mover) + " into " + GetElementName(target);
+            auto path = SolveExactPlacements(prepared, {{mover,cell%currentWidth,cell/currentWidth}},
+                {}, &hit, 300, cancel, progress, "Trying: " + push, reserved);
+            if (cancel && cancel->load()) return false;
+            GameState next;
+            if (path.empty() || !ReplayConcreteMoves(prepared,path,next,&hit) ||
+                FindPlayerPos(next).first < 0 || !solver.visited.insert(GetLogicHash(next)).second) continue;
+            solver.q.push_front({std::move(next), current.plan + "\n -> " + form + "\n -> " + push,
+                                 current.moves + moves + path});
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string LogicSolver::Expansion::NeutralizeHazards() {
     // STRATEGY 5: Neutralize SINK or HAZARD
     // 1. Find reachable PUSH objects (Ammo)

@@ -31,7 +31,7 @@ rating does not guarantee a solution or identical behavior in the Steam game.
 
 After `build test`, run the optional installation check from Command Prompt
 to verify loading and winning replays for the intro, Volcano, Lock, Novice
-Locksmith, Locked In, Burglary and Walls of Gold.
+Locksmith, Locked In, Turns, Burglary and Walls of Gold.
 
 ```bat
 build\msvc\solver_tests.exe campaign "C:\Program Files (x86)\Steam\steamapps\common\Baba Is You"
