@@ -30,7 +30,7 @@ solver still plans new rules primarily as three-word sentences. A playable
 rating does not guarantee a solution or identical behavior in the Steam game.
 
 After `build test`, run the optional installation check from Command Prompt
-to verify loading and winning replays for the intro, Volcano, Lock and Walls of Gold.
+to verify loading and winning replays for the intro, Volcano, Lock, Novice Locksmith, Burglary and Walls of Gold.
 
 ```bat
 build\msvc\solver_tests.exe campaign "C:\Program Files (x86)\Steam\steamapps\common\Baba Is You"
@@ -77,7 +77,7 @@ for just one board.
 | Available words, active rules and resource checks | `rules.cpp`, `resources.cpp` |
 | Breaking, forming, swapping and intersecting rules | `rule_changes.cpp`, `cross_rules.cpp` |
 | Testing a proposed rule change and queuing the result | `rule_transition.cpp` |
-| Clearing barriers, moving obstacles or neutralizing hazards | `corridors.cpp`, `board_actions.cpp`, `hazards.cpp` |
+| Clearing barriers, moving obstacles or neutralizing hazards | `corridors.cpp`, `board_actions.cpp`, `hazards.cpp`, `unlock.cpp` |
 | Choosing pushes and estimating distances | `push_search.cpp`, `placement_search.cpp`, `heuristics.cpp` |
 | Walking, reachability and move replay | `pathfinding.cpp`, `transitions.cpp` |
 | Removing detours from a winning logic replay | `cleanup.cpp` |

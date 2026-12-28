@@ -15,6 +15,7 @@ add_library(baba_core STATIC
     solver/board_actions.cpp
     solver/cross_rules.cpp
     solver/hazards.cpp
+    solver/unlock.cpp
     solver/heuristics.cpp
     solver/logic.cpp
     solver/cleanup.cpp

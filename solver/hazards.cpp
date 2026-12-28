@@ -17,7 +17,23 @@ bool LogicSolver::Expansion::TryUnlock() {
             if (accessible[cell] && HasProp(s,e,P_PUSH)) movers.insert(e);
         }
     }
+    if (movers.empty()) return false;
     bool found = false;
+    // Prefer a breach near an unreachable goal. A farther target may
+    // still be reachable after moving pushable blockers out of the way.
+    std::vector<int> remote;
+    for (int i=0;i<s.grid.size();++i)
+        if (!accessible[i]) for (auto o:s.grid[i].objects)
+            if (o.element==TEXT_WIN || HasProp(s,o.element,P_WIN)) remote.push_back(i);
+    auto score=[&](int i) {
+        int best=10000;
+        for (int win:remote) best=(std::min)(best,abs(i%currentWidth-win%currentWidth)+abs(i/currentWidth-win/currentWidth));
+        return best;
+    };
+    std::stable_sort(targets.begin(),targets.end(),[&](auto a,auto b){
+        if (accessible[a.first]!=accessible[b.first]) return bool(accessible[a.first]);
+        return score(a.first)<score(b.first);
+    });
     for (int mover : movers) {
         for (auto [cell,target] : targets) {
             if (cancel && cancel->load()) return false;
@@ -32,6 +48,8 @@ bool LogicSolver::Expansion::TryUnlock() {
             solver.q.push_front({std::move(next), current.plan + "\n -> " + step, current.moves + moves});
             std::cout << "  [Logic] " << step << std::endl;
             found = true;
+            auto reach=GetAccessibleCells(GetReachableCells(solver.q.front().state,FindAllPlayerPos(solver.q.front().state)));
+            for (int win:remote) if (reach[win]) return true;
         }
     }
     return found;

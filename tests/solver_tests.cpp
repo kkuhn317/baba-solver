@@ -622,6 +622,7 @@ static void TestCampaign(const char* root) {
             "missing editor or level-specific noun pairs");
     int supported = 0;
     bool intro = false, volcano = false, walls = false, yard = false;
+    int lockReplays = 0;
     for (auto& entry : entries) {
         if (!entry.reason.empty()) continue;
         ++supported;
@@ -647,22 +648,27 @@ static void TestCampaign(const char* root) {
         }
         if (entry.id == "56level")
             walls = HasProp(currentState, WALL, P_STOP) && HasProp(currentState, ICE, P_STOP);
-        if (entry.id == "0level" || entry.id == "90level" || entry.id == "56level" ||
-            entry.id == "209level") {
+        const bool lockPuzzle = entry.id == "209level" || entry.id == "15level" || entry.id == "166level";
+        if (entry.id == "0level" || entry.id == "90level" || entry.id == "56level" || lockPuzzle) {
             if (entry.id == "0level") {
                 intro = currentWidth == 33 && currentHeight == 18 && HasProp(currentState, BABA, P_YOU);
             }
             auto start = currentState;
             std::atomic<bool> cancel{false};
             int checks = 0;
-            auto moves = ExtractMoves(LogicSolver(start).NextSolution(&cancel,
-                [&](const GameState&, const SolverProgress&) { if (++checks > 100000) cancel = true; }));
+            int budget = lockPuzzle ? 5000 : 100000;
+            auto result = LogicSolver(start).NextSolution(&cancel,
+                [&](const GameState&, const SolverProgress&) { if (++checks > budget) cancel = true; });
+            Require(!cancel, entry.board.title + " exceeded its search budget");
+            auto moves = ExtractMoves(result);
             Require(ReplayMoves(start, moves).hasWon, "imported campaign replay failed");
+            if (lockPuzzle) ++lockReplays;
             std::cout << "Winning replay: " << moves.size() << " moves\n";
         }
     }
     std::cout << supported << " playable of " << entries.size() << '\n';
     Require(supported >= 35, "expected campaign vocabulary coverage");
+    Require(lockReplays == 3, "missing Lock, Novice Locksmith or Burglary replay");
     Require(yard, "Grass Yard scenery or grass tiles missing");
     Require(intro && volcano && walls, "campaign compatibility check failed");
 }
@@ -670,6 +676,7 @@ static void TestCampaign(const char* root) {
 int main(int argc, char** argv) {
     try {
         InitLevels();
+        // Campaign replays use the installed level data.
         if (argc == 3 && std::string(argv[1]) == "campaign") {
             TestCampaign(argv[2]);
             return 0;

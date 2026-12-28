@@ -41,6 +41,7 @@ struct LogicSolver::Expansion {
     bool TryBoardPush();
     bool TryCorridor();
     bool TryUnlock();
+    bool PrepareUnlock();
     std::string TryRuleChanges();
     bool TryCrossRules(bool priorityOnly);
     std::string TrySwaps();
