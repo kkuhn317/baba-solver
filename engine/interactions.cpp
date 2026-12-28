@@ -2,13 +2,29 @@
 #include <algorithm>
 
 // --- INTERACTIONS (SINK, etc.) ---
-void ProcessInteractions(GameState& state, std::vector<SinkEvent>* events) {
+void ProcessInteractions(GameState& state, std::vector<CollisionEvent>* events) {
     for(auto& cell : state.grid) {
         if(cell.objects.empty()) continue;
 
         bool changed = true;
         while(changed) {
             changed = false;
+
+            // Rules and transformations can also create a pair without movement.
+            for (size_t i = 0; i < cell.objects.size() && !changed; ++i) {
+                int a = cell.objects[i].element;
+                if (!(state.propertyMap[a] & (P_OPEN | P_SHUT))) continue;
+                for (size_t j = i; j < cell.objects.size(); ++j) {
+                    int b = cell.objects[j].element;
+                    if (!UnlockPair(state, a, b)) continue;
+                    if (events) events->push_back({int(&cell - state.grid.data()), a, b, true});
+                    if (j != i) cell.objects.erase(cell.objects.begin()+j);
+                    cell.objects.erase(cell.objects.begin()+i);
+                    changed = true;
+                    break;
+                }
+            }
+            if (changed) continue;
 
             // DEFEAT Logic
             bool hasDefeat = false;

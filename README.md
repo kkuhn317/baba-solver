@@ -23,7 +23,7 @@ solver still plans new rules primarily as three-word sentences. A playable
 rating does not guarantee a solution or identical behavior in the Steam game.
 
 After `build test`, run the optional installation check from Command Prompt
-to verify loading and winning replays for the intro, Volcano and Walls of Gold.
+to verify loading and winning replays for the intro, Volcano, Lock and Walls of Gold.
 
 ```bat
 build\msvc\solver_tests.exe campaign "C:\Program Files (x86)\Steam\steamapps\common\Baba Is You"

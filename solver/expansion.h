@@ -40,6 +40,7 @@ struct LogicSolver::Expansion {
                       const std::string& lastBrokenRule = "", bool relocating = false);
     bool TryBoardPush();
     bool TryCorridor();
+    bool TryUnlock();
     std::string TryRuleChanges();
     bool TryCrossRules(bool priorityOnly);
     std::string TrySwaps();

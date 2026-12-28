@@ -64,6 +64,7 @@ private:
         size_t nextRule = 0;
         bool triedPriorityCrosses = false;
         bool triedCorridor = false;
+        bool triedUnlock = false;
     };
     
     std::deque<LogicNode> q;

@@ -56,7 +56,7 @@ template<class Emit>
 void ExpandInputs(const StateNode& node, Emit emit) {
     const int dx[] = {1,0,-1,0}, dy[] = {0,1,0,-1};
     for (int i=0; i<4; ++i) {
-        std::vector<SinkEvent> events;
+        std::vector<CollisionEvent> events;
         GameState next = MakeMove(node.state, dx[i], dy[i], &events);
         if (FindPlayerPos(next).first < 0) continue;
         emit(std::move(next), std::make_shared<PathLink>(PathLink{node.path, std::string(1,"RDLU"[i])}), events);

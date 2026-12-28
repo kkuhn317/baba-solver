@@ -58,6 +58,14 @@ std::string LogicSolver::Expansion::Run(int iterations) {
         for(auto& r : currentlyActive) std::cout << " - " << GetSolverName(r.noun) << " IS " << GetSolverName(r.prop) << std::endl;
     }
 
+    if (!current.resume && !current.triedUnlock) {
+        current.triedUnlock = true;
+        if (TryUnlock()) {
+            solver.deferred.push_back(std::move(current));
+            return {};
+        }
+        if (cancel && cancel->load()) return "Solver cancelled";
+    }
     if (!current.resume && !current.triedCorridor) {
         current.triedCorridor = true;
         if (TryCorridor()) {

@@ -3,6 +3,40 @@
 bool LogicSolver::Expansion::TryCrossRules(bool priorityOnly) {
     // STRATEGY 3: Form Cross-Rule (Intersecting Rules)
     // Reuse an existing text object on the board as part of a new rule
+    // When the last key is gone, replace its shared noun to give an
+    // available object both PUSH and the missing unlocking property.
+    if (priorityOnly) {
+        for (const auto& anchor : currentLocs) {
+            if (anchor.prop != TEXT_OPEN && anchor.prop != TEXT_SHUT) continue;
+            int key = TextToElement(anchor.noun);
+            bool shared = false;
+            for (const auto& r : currentLocs)
+                if (r.prop == TEXT_PUSH && r.x1 == anchor.x1 && r.y1 == anchor.y1)
+                    shared = true;
+            if (!shared) continue;
+            bool lock = false, spare = false;
+            std::set<int> available;
+            for (const auto& cell : s.grid) {
+                for (auto obj : cell.objects) {
+                    if (obj.element == key) spare = true;
+                    if (UnlockPair(s,key,obj.element)) lock = true;
+                    if (obj.element < TEXT_BABA && !HasProp(s,obj.element,P_YOU))
+                        available.insert(GetElementDef(obj.element).associatedId);
+                }
+            }
+            if (!lock || spare) continue;
+            for (int noun : available) {
+                if (!movableInventory.count(noun)) continue;
+                auto rules = currentlyActive;
+                rules.push_back({noun,TEXT_PUSH});
+                rules.push_back({noun,anchor.prop});
+                if (TryPushState(rules, "\n -> Form " + GetSolverName(noun) + " IS PUSH and " +
+                    GetSolverName(noun) + " IS " + GetSolverName(anchor.prop),
+                    {{noun,anchor.x1,anchor.y1}})) return true;
+                if (enqueuedUsefulTransition) return false;
+            }
+        }
+    }
     for(const auto& p : potentialRules) {
         bool active = false;
         for(const auto& ar : currentlyActive) if(ar.noun == p.noun && ar.prop == p.prop) active = true;

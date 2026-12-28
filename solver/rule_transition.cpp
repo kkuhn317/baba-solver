@@ -168,6 +168,10 @@ bool LogicSolver::Expansion::TryPushState(
             return old.noun == rule.noun && old.prop == rule.prop;
         })) continue;
         if (nextNode.lastFormedRule.empty()) nextNode.lastFormedRule = rule.ToString();
+        if (IsNoun(rule.prop)) {
+            int props = transition.state.propertyMap[TextToElement(rule.prop)];
+            if ((props & P_PUSH) && (props & (P_OPEN | P_SHUT))) strategicallyUsefulRule = true;
+        }
         if (rule.prop == TEXT_WIN || rule.prop == TEXT_YOU ||
             rule.prop == TEXT_PUSH || rule.prop == TEXT_MELT) strategicallyUsefulRule = true;
     }

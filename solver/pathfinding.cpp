@@ -3,17 +3,24 @@
 #include <set>
 
 // Checks if a cell is safe to walk on (not blocked, not a hazard)
-static bool IsWalkable(const GameState& state, int x, int y, bool isMelt) {
+static int WalkingHazards(const GameState& state) {
+    int mask = P_SINK | P_DEFEAT;
+    for (int props : state.propertyMap) {
+        if (!(props & P_YOU)) continue;
+        if (props & P_MELT) mask |= P_HOT;
+        if (props & P_OPEN) mask |= P_SHUT;
+        if (props & P_SHUT) mask |= P_OPEN;
+    }
+    return mask;
+}
+
+static bool IsWalkable(const GameState& state, int x, int y, int hazards) {
     const GameState& s = state;
     const Cell& c = GetCell(s, x, y);
     for(const auto& obj : c.objects) {
         if(HasProp(s, obj.element, P_STOP) ||
            HasProp(s, obj.element, P_PUSH) ||
-           HasProp(s, obj.element, P_SINK) ||
-           HasProp(s, obj.element, P_DEFEAT)) {
-            return false;
-        }
-        if (isMelt && HasProp(s, obj.element, P_HOT)) {
+           (s.propertyMap[obj.element] & hazards)) {
             return false;
         }
     }
@@ -25,13 +32,7 @@ std::vector<bool> GetReachableCells(const GameState& state, const std::vector<st
     std::vector<bool> visited(currentWidth * currentHeight, false);
     std::queue<std::pair<int,int>> q;
 
-    bool isMelt = false;
-    for(int i=0; i<100; i++) {
-        if ((state.propertyMap[i] & P_YOU) && (state.propertyMap[i] & P_MELT)) {
-            isMelt = true;
-            break;
-        }
-    }
+    int hazards = WalkingHazards(state);
 
     for(const auto& p : starts) {
         if (p.first >= 0 && p.second >= 0 && !visited[p.second * currentWidth + p.first]) {
@@ -50,7 +51,7 @@ std::vector<bool> GetReachableCells(const GameState& state, const std::vector<st
         for(int i=0; i<4; i++) {
             int nx = cx + dx[i], ny = cy + dy[i];
             if(nx >= 0 && nx < currentWidth && ny >= 0 && ny < currentHeight) {
-                if(!visited[ny * currentWidth + nx] && IsWalkable(state, nx, ny, isMelt)) {
+                if(!visited[ny * currentWidth + nx] && IsWalkable(state, nx, ny, hazards)) {
                     visited[ny * currentWidth + nx] = true;
                     q.push({nx, ny});
                 }
@@ -115,13 +116,7 @@ std::vector<std::pair<int, int>> FindAllPlayerPos(const GameState& state) {
 std::string GetWalkPath(const GameState& state, int sx, int sy, int ex, int ey) {
     if (sx == ex && sy == ey) return "";
 
-    bool isMelt = false;
-    for(int i=0; i<100; i++) {
-        if ((state.propertyMap[i] & P_YOU) && (state.propertyMap[i] & P_MELT)) {
-            isMelt = true;
-            break;
-        }
-    }
+    int hazards = WalkingHazards(state);
 
     struct Node { int x, y; std::string path; };
     std::queue<Node> q;
@@ -141,7 +136,7 @@ std::string GetWalkPath(const GameState& state, int sx, int sy, int ex, int ey) 
             int nx = curr.x + dx[i], ny = curr.y + dy[i];
             if(nx >= 0 && nx < currentWidth && ny >= 0 && ny < currentHeight) {
                 if(!visited[ny * currentWidth + nx]) {
-                    if(IsWalkable(state, nx, ny, isMelt)) {
+                    if(IsWalkable(state, nx, ny, hazards)) {
                         visited[ny * currentWidth + nx] = true;
                         q.push({nx, ny, curr.path + dc[i]});
                     }
@@ -226,8 +221,7 @@ std::vector<bool> GetPushableReach(const GameState& state, int bx, int by) {
     int dx[] = {1, -1, 0, 0};
     int dy[] = {0, 0, 1, -1};
 
-    bool isMelt = false;
-    for(int i=0; i<100; i++) if ((state.propertyMap[i] & P_YOU) && (state.propertyMap[i] & P_MELT)) isMelt = true;
+    int hazards = WalkingHazards(state);
 
     while(!q.empty()) {
         Node curr = q.front(); q.pop();
@@ -260,10 +254,10 @@ std::vector<bool> GetPushableReach(const GameState& state, int bx, int by) {
                                    HasProp(state, obj.element, P_DEFEAT)) {
                                     walkable = false; break;
                                 }
-                                if (isMelt && HasProp(state, obj.element, P_HOT)) { walkable = false; break; }
+                                if (state.propertyMap[obj.element] & hazards) { walkable = false; break; }
                             }
                         } else {
-                            walkable = IsWalkable(state, nx, ny, isMelt);
+                            walkable = IsWalkable(state, nx, ny, hazards);
                         }
 
                         if(walkable) {
@@ -329,10 +323,10 @@ std::vector<bool> GetPushableReach(const GameState& state, int bx, int by) {
                                                         HasProp(state, obj.element, P_DEFEAT)) {
                                                          w = false; break;
                                                      }
-                                                     if (isMelt && HasProp(state, obj.element, P_HOT)) { w = false; break; }
+                                                     if (state.propertyMap[obj.element] & hazards) { w = false; break; }
                                                  }
                                             } else {
-                                                w = IsWalkable(state, nx, ny, isMelt);
+                                                w = IsWalkable(state, nx, ny, hazards);
                                             }
 
                                             if(w) {

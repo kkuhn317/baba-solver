@@ -102,9 +102,9 @@ static std::string SerializeNonYouObjects(const GameState& source) {
 }
 
 bool ReplayConcreteMoves(const GameState& start, const std::string& moves, GameState& result,
-                                const SinkEvent* collision) {
+                                const CollisionEvent* collision) {
     result = start;
-    std::vector<SinkEvent> events;
+    std::vector<CollisionEvent> events;
     for (char move : moves) {
         int dx = 0;
         int dy = 0;

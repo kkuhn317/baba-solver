@@ -6,6 +6,37 @@
 #include <cmath>
 #include <iostream>
 
+bool LogicSolver::Expansion::TryUnlock() {
+    std::set<int> movers;
+    std::vector<std::pair<int,int>> targets;
+    for (int cell=0; cell<s.grid.size(); ++cell) {
+        for (auto obj : s.grid[cell].objects) {
+            int e = obj.element;
+            if (!(s.propertyMap[e] & (P_OPEN | P_SHUT))) continue;
+            targets.emplace_back(cell,e);
+            if (accessible[cell] && HasProp(s,e,P_PUSH)) movers.insert(e);
+        }
+    }
+    bool found = false;
+    for (int mover : movers) {
+        for (auto [cell,target] : targets) {
+            if (cancel && cancel->load()) return false;
+            if (mover == target || !UnlockPair(s,mover,target)) continue;
+            CollisionEvent hit{cell,mover,target,true};
+            std::string step = "Push " + GetElementName(mover) + " into " + GetElementName(target);
+            auto moves = SolveExactPlacements(s, {{mover,cell%currentWidth,cell/currentWidth}},
+                {}, &hit, 5000, cancel, progress, "Trying: " + step);
+            GameState next;
+            if (moves.empty() || !ReplayConcreteMoves(s,moves,next,&hit) ||
+                FindPlayerPos(next).first < 0 || !solver.visited.insert(GetLogicHash(next)).second) continue;
+            solver.q.push_front({std::move(next), current.plan + "\n -> " + step, current.moves + moves});
+            std::cout << "  [Logic] " << step << std::endl;
+            found = true;
+        }
+    }
+    return found;
+}
+
 std::string LogicSolver::Expansion::NeutralizeHazards() {
     // STRATEGY 5: Neutralize SINK or HAZARD
     // 1. Find reachable PUSH objects (Ammo)
@@ -80,7 +111,7 @@ std::string LogicSolver::Expansion::NeutralizeHazards() {
                         const auto& a = ammoList[candidate.second];
                         if (!tried.insert(a.elem).second) continue;
                         if (cancel && cancel->load()) return "Solver cancelled";
-                        SinkEvent collision{y * currentWidth + x, isSinkTarget ? targetElem : a.elem,
+                        CollisionEvent collision{y * currentWidth + x, isSinkTarget ? targetElem : a.elem,
                                             isSinkTarget ? a.elem : targetElem};
                         std::string action = isSinkTarget ? " into " : " to neutralize ";
                         std::string attempt = "Trying: Push " + GetElementName(a.elem) +

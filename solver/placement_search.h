@@ -3,12 +3,12 @@
 #include <tuple>
 #include <set>
 
-bool MatchesCollision(const SinkEvent& wanted, const std::vector<SinkEvent>& events);
+bool MatchesCollision(const CollisionEvent& wanted, const std::vector<CollisionEvent>& events);
 std::string SolveExactPlacements(
     const GameState& startState,
     const std::vector<std::tuple<int, int, int>>& placements,
     const std::function<bool(const GameState&)>& goal,
-    const SinkEvent* collision,
+    const CollisionEvent* collision,
     int maxIterations,
     const std::atomic<bool>* cancel,
     const SolverProgressCallback& progress,

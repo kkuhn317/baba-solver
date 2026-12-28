@@ -69,7 +69,8 @@ static int GetPlacementHeuristic(const GameState& state,
 
 static PlacementSearchContext BuildPlacementSearchContext(
     const GameState& state,
-    const std::vector<std::tuple<int, int, int>>& placements, const std::set<int>& reserved) {
+    const std::vector<std::tuple<int, int, int>>& placements, const std::set<int>& reserved,
+    const CollisionEvent* collision) {
     PlacementSearchContext context;
     std::vector<bool> blocked(currentWidth * currentHeight, false);
     for (int cell : reserved) blocked[cell] = true;
@@ -86,6 +87,9 @@ static PlacementSearchContext BuildPlacementSearchContext(
         }
     }
 
+    // Only the selected lock may be entered through STOP. Replay below
+    // checks the exact pair and location before accepting the transition.
+    if (collision && collision->unlock) blocked[collision->cell] = false;
     for (const auto& placement : placements) {
         auto [element, x, y] = placement;
         // A shared anchor already in place needs no push.
@@ -144,11 +148,11 @@ static PlacementSearchContext BuildPlacementSearchContext(
     return context;
 }
 
-bool MatchesCollision(const SinkEvent& wanted, const std::vector<SinkEvent>& events) {
+bool MatchesCollision(const CollisionEvent& wanted, const std::vector<CollisionEvent>& events) {
     for (const auto& e : events)
-        if (e.cell == wanted.cell &&
-            ((e.sink == wanted.sink && e.other == wanted.other) ||
-             (e.other == wanted.sink && e.sink == wanted.other))) return true;
+        if (e.cell == wanted.cell && e.unlock == wanted.unlock &&
+            ((e.first == wanted.first && e.second == wanted.second) ||
+             (e.second == wanted.first && e.first == wanted.second))) return true;
     return false;
 }
 
@@ -156,12 +160,12 @@ std::string SolveExactPlacements(
     const GameState& startState,
     const std::vector<std::tuple<int, int, int>>& placements,
     const std::function<bool(const GameState&)>& goal,
-    const SinkEvent* collision,
+    const CollisionEvent* collision,
     int maxIterations,
     const std::atomic<bool>* cancel,
     const SolverProgressCallback& progress,
     const std::string& attemptName, const std::set<int>& reserved) {
-    PlacementSearchContext context = BuildPlacementSearchContext(startState, placements, reserved);
+    PlacementSearchContext context = BuildPlacementSearchContext(startState, placements, reserved, collision);
     std::priority_queue<StateNode, std::vector<StateNode>, std::greater<StateNode>> pending;
     std::unordered_set<std::string> visited;
     int initialHeuristic = GetPlacementHeuristic(startState, context);
@@ -247,6 +251,8 @@ std::string SolveExactPlacements(
                             if (reserved.count(source)) { deadlock = true; break; }
                             int destinationX = chainX + dx[direction];
                             int destinationY = chainY + dy[direction];
+                            if (destinationX < 0 || destinationX >= currentWidth ||
+                                destinationY < 0 || destinationY >= currentHeight) continue;
                             int destination = destinationY * currentWidth + destinationX;
                             bool targetWord = false;
                             bool targetDestination = false;
@@ -275,7 +281,7 @@ std::string SolveExactPlacements(
                     if (walk.empty() && (player.first != x || player.second != y)) continue;
                     GameState next = current.state;
                     TeleportPlayer(next, player.first, player.second, x, y);
-                    std::vector<SinkEvent> events;
+                    std::vector<CollisionEvent> events;
                     next = MakeMove(next, dx[direction], dy[direction], collision ? &events : nullptr);
                     if (FindPlayerPos(next).first < 0) continue;
                     auto nextPath = std::make_shared<PathLink>(

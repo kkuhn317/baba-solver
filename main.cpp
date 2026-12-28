@@ -68,7 +68,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR args, int nShow) {
     RegisterClass(&wcPal);
 
     hPaletteWnd = CreateWindowEx(WS_EX_TOOLWINDOW, "BabaPalette", "Palette", WS_CAPTION | WS_SYSMENU,
-        100 + initialWidth + 10, 100, 180, 350, hwnd, 0, hInst, 0);
+        100 + initialWidth + 10, 100, 180, 40 + TILE_SIZE * int((editorPalette.size()+3)/4), hwnd, 0, hInst, 0);
 
     LoadLevel(0, hwnd);
     ShowWindow(hwnd, nShow);

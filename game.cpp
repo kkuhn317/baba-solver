@@ -17,12 +17,14 @@ int editorPaletteIdx = 0;
 const std::vector<int> editorPalette = {
     WALL, BABA, FLAG, ROCK, WATER, SKULL, LAVA,
     TEXT_BABA, TEXT_FLAG, TEXT_WALL, TEXT_ROCK, TEXT_WATER, TEXT_SKULL, TEXT_LAVA,
-    TEXT_IS, TEXT_YOU, TEXT_WIN, TEXT_STOP, TEXT_PUSH, TEXT_SINK, TEXT_DEFEAT, TEXT_HOT, TEXT_MELT
+    TEXT_IS, TEXT_YOU, TEXT_WIN, TEXT_STOP, TEXT_PUSH, TEXT_SINK, TEXT_DEFEAT, TEXT_HOT, TEXT_MELT,
+    JELLY, CRAB, COG, KEY, DOOR, TEXT_JELLY, TEXT_CRAB, TEXT_COG, TEXT_KEY, TEXT_DOOR,
+    TEXT_OPEN, TEXT_SHUT, TEXT_AND
 };
 
-GameState MakeMove(const GameState& state, int dx, int dy, std::vector<SinkEvent>* events) {
+GameState MakeMove(const GameState& state, int dx, int dy, std::vector<CollisionEvent>* events) {
     GameState newState = state;
-    DoMove(newState, dx, dy, false);
+    DoMove(newState, dx, dy, false, events);
     ParseRules(newState);
     ProcessTransformations(newState);
     ParseRules(newState); // Re-parse to update properties for transformed objects

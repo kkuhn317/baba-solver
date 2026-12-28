@@ -48,12 +48,12 @@ void InitRegistry() {
         "ICE", "KEKE", "GRASS", "TILE", "CLOUD", "PILLAR", "ROSE", "FUNGUS",
         "STAR", "HAND", "FRUIT", "LOVE", "DOOR", "DUST", "GHOST", "TREE", "KEY",
         "BOX", "BELT", "FLOWER", "ME", "MOON", "FENCE", "HEDGE", "ORB", "BRICK",
-        "STATUE", "LINE"
+        "STATUE", "LINE", "JELLY", "CRAB", "COG"
     };
-    constexpr char symbols[] = "!$%()*+,-/0123456789:;<>?@ACDEGHIJKMNOPQTUVXYZ^_`cegjoqvxz{|}";
-    static_assert(sizeof(names)/sizeof(*names) == LINE-ICE+1 && sizeof(symbols) > 2*(LINE-ICE+1));
-    static_assert(TEXT_AND < 100 && TEXT_LINE-TEXT_ICE == LINE-ICE);
-    for (int obj = ICE; obj <= LINE; ++obj) {
+    constexpr char symbols[] = "!$%()*+,-/0123456789:;<>?@ACDEGHIJKMNOPQTUVXYZ^_`cegjoqvxz{|}~";
+    static_assert(sizeof(names)/sizeof(*names) == COG-ICE+1 && sizeof(symbols) > 2*(COG-ICE+1));
+    static_assert(TEXT_SHUT < 100 && TEXT_COG-TEXT_ICE == COG-ICE);
+    for (int obj = ICE; obj <= COG; ++obj) {
         int index = obj-ICE, word = TEXT_ICE+index;
         std::string name = names[index];
         COLORREF color = RGB(116 + index*79%136, 210 - index*37%100, 251 - index*61%140);
@@ -75,6 +75,8 @@ void InitRegistry() {
     registry[TEXT_DEFEAT] = { TEXT_DEFEAT, "DEFEAT", "DEFEAT", TYPE_TEXT_PROP, 'd', C_DEFEAT, true, 0, P_DEFEAT };
     registry[TEXT_HOT]    = { TEXT_HOT, "HOT", "HOT", TYPE_TEXT_PROP, 'h', C_TEXT_HOT, true, 0, P_HOT };
     registry[TEXT_MELT]   = { TEXT_MELT, "MELT", "MELT", TYPE_TEXT_PROP, 'm', C_TEXT_MELT, true, 0, P_MELT };
+    registry[TEXT_OPEN] = { TEXT_OPEN, "OPEN", "OPEN", TYPE_TEXT_PROP, '[', C_FLAG, true, 0, P_OPEN };
+    registry[TEXT_SHUT] = { TEXT_SHUT, "SHUT", "SHUT", TYPE_TEXT_PROP, 't', C_ROCK, true, 0, P_SHUT };
 
     initialized = true;
 }

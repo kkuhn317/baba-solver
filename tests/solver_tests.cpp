@@ -1,5 +1,6 @@
 #include "../solver.h"
 #include "../solver/transitions.h"
+#include "../solver/pathfinding.h"
 #include "../levels.h"
 #include "../engine/campaign.h"
 
@@ -387,6 +388,50 @@ static void TestSecondPlayerCanPush() {
     Require(ReplayMoves(board, moves).hasWon, "second YOU could not push to win");
 }
 
+static void TestLocks() {
+    for (int noun : {JELLY, CRAB, COG}) {
+        int word = GetElementDef(noun).associatedId;
+        Require(TextToElement(word)==noun && ElementFromString("TEXT_"+GetElementName(noun))==word,
+                "campaign noun registration failed");
+    }
+    for (int property : {TEXT_OPEN, TEXT_SHUT}) {
+        auto board = TestBoard(5,6);
+        PutRule(board,0,TEXT_BABA,TEXT_YOU);
+        PutRule(board,1,TEXT_JELLY,TEXT_PUSH);
+        PutRule(board,2,TEXT_JELLY,property);
+        PutRule(board,3,TEXT_CRAB,property == TEXT_OPEN ? TEXT_SHUT : TEXT_OPEN);
+        PutRule(board,4,TEXT_CRAB,TEXT_STOP);
+        board.grid[25].objects = {{BABA}};
+        board.grid[26].objects = {{JELLY}};
+        board.grid[27].objects = {{CRAB},{COG}};
+        ParseRules(board);
+        std::vector<CollisionEvent> events;
+        auto next = MakeMove(board,1,0,&events);
+        Require(events.size()==1 && events.front().unlock && events.front().cell==27 &&
+                next.grid[26].objects.size()==1 && next.grid[26].objects.front().element==BABA &&
+                next.grid[27].objects.size()==1 && next.grid[27].objects.front().element==COG,
+                "unlock failed or destroyed a bystander");
+        PutRule(board,4,TEXT_CRAB,TEXT_PUSH);
+        ParseRules(board);
+        Require(ReplayMoves(board,"R").grid[27].objects.size()==1, "matching PUSH object escaped");
+        PutRule(board,4,TEXT_CRAB,TEXT_STOP);
+        PutRule(board,2,TEXT_JELLY,TEXT_WIN);
+        ParseRules(board);
+        Require(SerializeState(MakeMove(board,1,0))==SerializeState(board), "wrong key bypassed STOP");
+        PutRule(board,2,TEXT_BABA,property);
+        board.grid[26].objects.clear();
+        PutRule(board,4,TEXT_CRAB,TEXT_WIN);
+        ParseRules(board);
+        Require(!GetReachableCells(board,{{0,5}})[27], "fatal unlock treated as walking");
+        Require(FindPlayerPos(ReplayMoves(board,"RR")).first < 0, "YOU survived unlocking");
+        PutRule(board,4,TEXT_CRAB,property);
+        ParseRules(board);
+        ProcessInteractions(board);
+        Require(board.grid[27].objects.size()==1 && board.grid[27].objects.front().element==COG,
+                "OPEN and SHUT on the same object");
+    }
+}
+
 static void TestSinkEventsAndTargets() {
     auto board = TestBoard(5, 4);
     PutRule(board, 0, TEXT_BABA, TEXT_YOU);
@@ -397,10 +442,10 @@ static void TestSinkEventsAndTargets() {
     board.grid[17].objects = {{WATER}};
     board.grid[19].objects = {{WATER}};
     ParseRules(board);
-    std::vector<SinkEvent> events;
+    std::vector<CollisionEvent> events;
     MakeMove(board, 1, 0, &events);
-    Require(events.size() == 1 && events[0].cell == 17 && events[0].sink == WATER &&
-            events[0].other == ROCK, "wrong sink collision reported");
+    Require(events.size() == 1 && events[0].cell == 17 && events[0].first == WATER &&
+            events[0].second == ROCK, "wrong sink collision reported");
     PutRule(board, 2, TEXT_ROCK, TEXT_SINK);
     board.grid[17].objects = {{ROCK}};
     ParseRules(board);
@@ -566,7 +611,8 @@ static void TestCampaign(const char* root) {
         }
         if (entry.id == "56level")
             walls = HasProp(currentState, WALL, P_STOP) && HasProp(currentState, ICE, P_STOP);
-        if (entry.id == "0level" || entry.id == "90level" || entry.id == "56level") {
+        if (entry.id == "0level" || entry.id == "90level" || entry.id == "56level" ||
+            entry.id == "209level") {
             if (entry.id == "0level") {
                 intro = currentWidth == 33 && currentHeight == 18 && HasProp(currentState, BABA, P_YOU);
             }
@@ -580,6 +626,7 @@ static void TestCampaign(const char* root) {
         }
     }
     std::cout << supported << " playable of " << entries.size() << '\n';
+    Require(supported >= 33, "expected campaign vocabulary coverage");
     Require(yard, "Grass Yard scenery or grass tiles missing");
     Require(intro && volcano && walls, "campaign compatibility check failed");
 }
@@ -627,6 +674,7 @@ int main(int argc, char** argv) {
         TestTransformationsAndOrder();
         TestSecondPlayerCanPush();
         TestSinkEventsAndTargets();
+        TestLocks();
         TestDeferredRulesResume();
         TestUnevenLevelRows();
         TestCleanupSafety();

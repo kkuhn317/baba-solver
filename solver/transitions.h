@@ -21,6 +21,6 @@ ConcreteTransition FindConcreteTransition(
     const SolverProgressCallback& progress = {},
     const std::string& progressTarget = "Logic transition");
 bool ReplayConcreteMoves(const GameState& start, const std::string& moves, GameState& result,
-                                const SinkEvent* collision = nullptr);
+                                const CollisionEvent* collision = nullptr);
 ConcreteTransition WalkToWin(const GameState& state, const std::atomic<bool>* cancel,
                                     const SolverProgressCallback& progress);

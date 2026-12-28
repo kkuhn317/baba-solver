@@ -52,10 +52,14 @@ bool HasProp(const GameState& state, int e, PropFlags f);
 // Core Engine
 void ParseRules(GameState& state);
 void ProcessTransformations(GameState& state);
-struct SinkEvent { int cell, sink, other; };
-void ProcessInteractions(GameState& state, std::vector<SinkEvent>* events = nullptr);
+struct CollisionEvent { int cell, first, second; bool unlock = false; };
+inline bool UnlockPair(const GameState& s, int a, int b) {
+    return ((s.propertyMap[a] & P_OPEN) && (s.propertyMap[b] & P_SHUT)) ||
+           ((s.propertyMap[a] & P_SHUT) && (s.propertyMap[b] & P_OPEN));
+}
+void ProcessInteractions(GameState& state, std::vector<CollisionEvent>* events = nullptr);
 void CheckWin(GameState& state);
-GameState MakeMove(const GameState& state, int dx, int dy, std::vector<SinkEvent>* events = nullptr);
+GameState MakeMove(const GameState& state, int dx, int dy, std::vector<CollisionEvent>* events = nullptr);
 std::string SerializeState(const GameState& s);
 int GridWidth(const std::vector<std::string>& rows);
 void LoadLevel(int idx, HWND hwnd);

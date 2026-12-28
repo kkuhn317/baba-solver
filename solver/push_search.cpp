@@ -234,6 +234,8 @@ std::string SolveOptimized(const GameState& startState, int targetNoun, int targ
                                 if (object.element == ruleContext->constrainedElement) pushedFocusedWord = true;
                                 int destinationX = chainX + dx;
                                 int destinationY = chainY + dy;
+                                if (destinationX < 0 || destinationX >= currentWidth ||
+                                    destinationY < 0 || destinationY >= currentHeight) continue;
                                 int sourceCell = chainY * currentWidth + chainX;
                                 int destinationCell = destinationY * currentWidth + destinationX;
                                 if (object.element == targetNoun || object.element == TEXT_IS || object.element == targetProp ||
