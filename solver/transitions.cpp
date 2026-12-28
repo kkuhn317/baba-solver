@@ -5,7 +5,7 @@
 
 std::string GetLogicHash(const GameState& s) {
     std::string hash = "";
-    for(int i=0; i<100; i++) if(s.propertyMap[i]) hash += std::to_string(i) + ":" + std::to_string(s.propertyMap[i]) + "|";
+    for(int i=0; i<TEXT_BABA; i++) if(s.propertyMap[i]) hash += std::to_string(i) + ":" + std::to_string(s.propertyMap[i]) + "|";
     hash += "_TXT_";
     for(int y=0; y<currentHeight; y++) {
         for(int x=0; x<currentWidth; x++) {

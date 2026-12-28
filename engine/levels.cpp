@@ -1,12 +1,14 @@
 #include "../game.h"
 #include <algorithm>
 #include "../levels.h"
+#include "campaign.h"
 #include <filesystem>
 #include <fstream>
 
 std::vector<LevelDef> levels;
 
 void InitLevels() {
+    LoadNounCatalog(LR"(C:\Program Files (x86)\Steam\steamapps\common\Baba Is You)");
     namespace fs = std::filesystem;
     std::vector<std::string> paths;
 

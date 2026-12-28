@@ -19,7 +19,7 @@ static void RequireDerivedStateMatchesBoard(const GameState& state) {
     GameState reparsed = state;
     ParseRules(reparsed);
 
-    for (int i = 0; i < 100; ++i) {
+    for (int i = 0; i < ELEMENT_COUNT; ++i) {
         Require(reparsed.propertyMap[i] == state.propertyMap[i],
                 "propertyMap disagrees with the text on the board at element " + std::to_string(i));
     }
@@ -582,8 +582,44 @@ static void TestCompoundRules() {
             !HasProp(board,KEKE,P_WIN), "broken AND still active");
 }
 
+static void TestRegisteredNouns() {
+    int robot=RegisterNoun("ROBOT"), pipe=RegisterNoun("PIPE");
+    int robotWord=ElementFromString("TEXT_ROBOT"), pipeWord=ElementFromString("TEXT_PIPE");
+    Require(robot && pipe && robot!=pipe && TextToElement(robotWord)==robot &&
+            TextToElement(pipeWord)==pipe, "bad imported noun pair");
+    Require(!RegisterNoun("ALL") && !RegisterNoun("EMPTY") && !RegisterNoun("TEXT") &&
+            !RegisterNoun("WIN"), "special word registered as an ordinary noun");
+    auto board=TestBoard(4,4);
+    PutRule(board,0,robotWord,TEXT_YOU);
+    PutRule(board,1,pipeWord,TEXT_WIN);
+    board.grid[12].objects={{robot}};
+    board.grid[14].objects={{pipe}};
+    ParseRules(board);
+    Require(HasProp(board,robot,P_YOU) && HasProp(board,robotWord,P_PUSH) &&
+            !HasProp(board,robot,P_PUSH), "imported object properties");
+    auto moves=ExtractMoves(LogicSolver(board).NextSolution());
+    Require(ReplayMoves(board,moves).hasWon,"imported nouns did not solve");
+    PutRule(board,2,robotWord,pipeWord);
+    ParseRules(board);
+    ProcessTransformations(board);
+    Require(board.grid[12].objects.front().element==pipe,"imported transformation failed");
+    auto hash=SerializeState(board);
+    board.grid[12].objects.front().element=pipe+256;
+    Require(hash!=SerializeState(board),"high element ID bits were discarded");
+}
+
 static void TestCampaign(const char* root) {
     auto entries = ReadCampaign(root);
+    int pairs=0;
+    for (int i=1;i<TEXT_BABA;++i) {
+        auto& obj=GetElementDef(i);
+        if (obj.type!=TYPE_OBJECT) continue;
+        ++pairs;
+        Require(TextToElement(ElementFromString("TEXT_"+obj.name))==i, "missing noun word");
+    }
+    std::cout << pairs << " registered noun pairs\n";
+    Require(pairs>=170 && ElementFromString("VIOLET") && ElementFromString("ANNI"),
+            "missing editor or level-specific noun pairs");
     int supported = 0;
     bool intro = false, volcano = false, walls = false, yard = false;
     for (auto& entry : entries) {
@@ -626,7 +662,7 @@ static void TestCampaign(const char* root) {
         }
     }
     std::cout << supported << " playable of " << entries.size() << '\n';
-    Require(supported >= 33, "expected campaign vocabulary coverage");
+    Require(supported >= 35, "expected campaign vocabulary coverage");
     Require(yard, "Grass Yard scenery or grass tiles missing");
     Require(intro && volcano && walls, "campaign compatibility check failed");
 }
@@ -681,6 +717,7 @@ int main(int argc, char** argv) {
         TestWallsOfGoldSmall();
         TestWallsOfGold();
         TestCompoundRules();
+        TestRegisteredNouns();
         std::cout << "solver tests passed\n";
         return 0;
     } catch (const std::exception& error) {

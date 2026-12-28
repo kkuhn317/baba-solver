@@ -43,6 +43,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR args, int nShow) {
     std::cout << "L-Click: Place Tile" << std::endl;
     std::cout << "R-Click: Remove Tile" << std::endl;
     std::cout << "S/L    : Save/Load Level (in Editor)" << std::endl;
+    std::cout << "F3     : Choose any object or noun word (in Editor)" << std::endl;
     std::cout << "Ctrl+Arr : Resize Level (in Editor)" << std::endl;
     std::cout << "C      : Clear Level (in Editor)" << std::endl;
     std::cout << "----------------------------" << std::endl;

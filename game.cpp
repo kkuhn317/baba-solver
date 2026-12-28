@@ -14,7 +14,7 @@ int currentHeight = 12;
 int currentLevelIndex = 0;
 bool isEditorMode = false;
 int editorPaletteIdx = 0;
-const std::vector<int> editorPalette = {
+std::vector<int> editorPalette = {
     WALL, BABA, FLAG, ROCK, WATER, SKULL, LAVA,
     TEXT_BABA, TEXT_FLAG, TEXT_WALL, TEXT_ROCK, TEXT_WATER, TEXT_SKULL, TEXT_LAVA,
     TEXT_IS, TEXT_YOU, TEXT_WIN, TEXT_STOP, TEXT_PUSH, TEXT_SINK, TEXT_DEFEAT, TEXT_HOT, TEXT_MELT,
@@ -43,8 +43,13 @@ std::string SerializeState(const GameState& s) {
         if (cell.objects.empty()) {
             res += (char)255;
         } else {
-            // Stack order affects rule parsing and interaction order.
-            for(auto& o : cell.objects) res += (char)o.element;
+            // Keep empty cells compact. Each occupied cell contains pairs
+            // of bytes, high byte first so neither delimiter starts an ID.
+            static_assert(ELEMENT_COUNT < 254*256);
+            for(auto& o : cell.objects) {
+                res += char(o.element >> 8);
+                res += char(o.element & 255);
+            }
             res += (char)254;
         }
     }

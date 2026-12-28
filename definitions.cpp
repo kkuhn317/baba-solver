@@ -1,6 +1,7 @@
 #include "definitions.h"
 #include <vector>
 #include <map>
+#include <stdexcept>
 
 // Internal Colors
 const COLORREF C_WALL = RGB(111, 118, 131);
@@ -16,14 +17,16 @@ const COLORREF C_TEXT_GREEN = RGB(0, 200, 0);
 const COLORREF C_TEXT_HOT = RGB(255, 140, 0);
 const COLORREF C_TEXT_MELT = RGB(100, 200, 255);
 
-static ElementDef registry[100];
+static ElementDef registry[ELEMENT_COUNT];
+static std::map<std::string,int> byName;
+static int nextObject = COG+1;
 static bool initialized = false;
 
 void InitRegistry() {
     if(initialized) return;
     
     // Defaults
-    for(int i=0; i<100; i++) registry[i] = { i, "UNKNOWN", "?", TYPE_NONE, '.', RGB(255,0,255), false, 0, P_NONE };
+    for(int i=0; i<ELEMENT_COUNT; i++) registry[i] = { i, "UNKNOWN", "?", TYPE_NONE, '.', RGB(255,0,255), false, 0, P_NONE };
 
     // Objects
     registry[EMPTY] = { EMPTY, "EMPTY", " ", TYPE_NONE, '.', 0, false, 0, P_NONE };
@@ -52,7 +55,7 @@ void InitRegistry() {
     };
     constexpr char symbols[] = "!$%()*+,-/0123456789:;<>?@ACDEGHIJKMNOPQTUVXYZ^_`cegjoqvxz{|}~";
     static_assert(sizeof(names)/sizeof(*names) == COG-ICE+1 && sizeof(symbols) > 2*(COG-ICE+1));
-    static_assert(TEXT_SHUT < 100 && TEXT_COG-TEXT_ICE == COG-ICE);
+    static_assert(TEXT_COG-TEXT_ICE == COG-ICE);
     for (int obj = ICE; obj <= COG; ++obj) {
         int index = obj-ICE, word = TEXT_ICE+index;
         std::string name = names[index];
@@ -78,12 +81,33 @@ void InitRegistry() {
     registry[TEXT_OPEN] = { TEXT_OPEN, "OPEN", "OPEN", TYPE_TEXT_PROP, '[', C_FLAG, true, 0, P_OPEN };
     registry[TEXT_SHUT] = { TEXT_SHUT, "SHUT", "SHUT", TYPE_TEXT_PROP, 't', C_ROCK, true, 0, P_SHUT };
 
+    for (const auto& def : registry)
+        if (def.type != TYPE_NONE) byName.emplace(def.name,def.id);
     initialized = true;
+}
+
+int RegisterNoun(const std::string& name) {
+    InitRegistry();
+    if (name.empty() || name=="EMPTY" || name=="ALL" || name=="TEXT" || name=="LEVEL" ||
+        name.rfind("GROUP",0)==0 || name.rfind("TEXT_",0)==0 ||
+        name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")!=std::string::npos)
+        return EMPTY;
+    auto existing = byName.find(name);
+    if (existing != byName.end())
+        return registry[existing->second].type == TYPE_OBJECT ? existing->second : EMPTY;
+    if (nextObject >= TEXT_BABA) throw std::runtime_error("Too many object names in the tile catalog");
+    int object = nextObject++, word = TEXT_BABA + object - 1;
+    COLORREF color = RGB(100+object*53%145,110+object*31%145,90+object*73%155);
+    registry[object] = {object,name,name,TYPE_OBJECT,0,color,false,word,P_NONE};
+    registry[word] = {word,"TEXT_"+name,name,TYPE_TEXT_NOUN,0,color,false,object,P_NONE};
+    byName.emplace(name,object);
+    byName.emplace("TEXT_"+name,word);
+    return object;
 }
 
 const ElementDef& GetElementDef(int e) {
     if(!initialized) InitRegistry();
-    if(e < 0 || e >= 100) return registry[0];
+    if(e < 0 || e >= ELEMENT_COUNT) return registry[0];
     return registry[e];
 }
 
@@ -93,10 +117,8 @@ std::string GetElementName(int e) {
 
 int ElementFromString(const std::string& name) {
     if(!initialized) InitRegistry();
-    for(int i=0; i<100; i++) {
-        if(registry[i].name == name) return i;
-    }
-    return EMPTY;
+    auto it = byName.find(name);
+    return it == byName.end() ? EMPTY : it->second;
 }
 
 bool IsNoun(int e) { 

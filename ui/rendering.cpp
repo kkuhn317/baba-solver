@@ -16,7 +16,18 @@ void DrawRect(HDC hdc, int x, int y, COLORREF bgColor, const char* text, COLORRE
         SetTextColor(hdc, textColor);
 
         size_t len = strlen(text);
-        if (len == 6) {
+        if (len > 6) {
+            int split = int((len+1)/2);
+            HFONT compactFont = CreateFontA(-12,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+                OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,DEFAULT_PITCH,"Segoe UI");
+            auto old = SelectObject(hdc,compactFont);
+            RECT line{x*TILE_SIZE,y*TILE_SIZE,(x+1)*TILE_SIZE,y*TILE_SIZE+TILE_SIZE/2};
+            DrawTextA(hdc,text,split,&line,DT_SINGLELINE|DT_CENTER|DT_BOTTOM);
+            OffsetRect(&line,0,TILE_SIZE/2);
+            DrawTextA(hdc,text+split,-1,&line,DT_SINGLELINE|DT_CENTER|DT_TOP);
+            SelectObject(hdc,old);
+            DeleteObject(compactFont);
+        } else if (len == 6) {
             std::string s(text);
             std::string l1 = s.substr(0, 3);
             std::string l2 = s.substr(3);

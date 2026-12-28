@@ -40,6 +40,14 @@ Fields Metadata(const fs::path& path) {
 struct Tile { std::string key, name, color, active; };
 using Tiles = std::map<int, Tile>;
 
+void RegisterPairs(const std::set<std::string>& names) {
+    for (auto name : names) {
+        if (!names.count("text_"+name)) continue;
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c){ return std::toupper(c); });
+        RegisterNoun(name);
+    }
+}
+
 Tiles ReadTiles(const fs::path& path) {
     // Read the tile table as data. Never execute Lua from an installation.
     std::ifstream file(path);
@@ -211,10 +219,27 @@ void Decode(const fs::path& path, Fields& fields, const Tiles& tiles, Inflate in
 }
 } // namespace
 
+void LoadNounCatalog(const std::filesystem::path& gameFolder) {
+    // Match actual object/word pairs. Type 0 alone also includes abstract
+    // operands such as TEXT, EMPTY and LEVEL.
+    std::ifstream file(gameFolder / "Data" / "Editor" / "editor_objectlist.lua");
+    std::regex name(R"re(^\s*name\s*=\s*"([a-zA-Z0-9_]+)")re");
+    std::smatch match;
+    std::string line;
+    std::set<std::string> names;
+    while (std::getline(file,line))
+        if (line.size()<256 && std::regex_search(line,match,name)) names.insert(match[1].str());
+    RegisterPairs(names);
+}
+
 std::vector<CampaignEntry> ReadCampaign(const std::filesystem::path& gameFolder) {
+    LoadNounCatalog(gameFolder);
     auto data = gameFolder / "Data";
     auto folder = data / "Worlds" / "baba";
     auto tiles = ReadTiles(data / "values.lua");
+    std::set<std::string> defaults;
+    for (const auto& [id,tile] : tiles) defaults.insert(tile.name);
+    RegisterPairs(defaults);
     auto inflate = LoadInflater();
     std::map<std::string, Fields> puzzles;
     std::map<std::string, std::pair<std::string, int>> locations;
@@ -222,6 +247,12 @@ std::vector<CampaignEntry> ReadCampaign(const std::filesystem::path& gameFolder)
         if (file.path().extension() != ".ld") continue;
         auto fields = Metadata(file.path());
         if (fields["[general]leveltype"] != "1") {
+            std::set<std::string> names;
+            for (const auto& [id,tile] : tiles) {
+                auto replacement=fields.find("[tiles]"+tile.key+"_name");
+                names.insert(replacement==fields.end() ? tile.name : replacement->second);
+            }
+            RegisterPairs(names);
             puzzles[file.path().stem().string()] = std::move(fields);
             continue;
         }

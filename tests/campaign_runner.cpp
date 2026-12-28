@@ -172,6 +172,9 @@ addEventListener('pagehide',()=>history.replaceState({query:q.value,filter:selec
 // and transfer only the board and result through a private shared mapping.
 struct Exchange {
     int width, height, count;
+    // Worker processes start with only built-ins. Send names and remap
+    // imported IDs locally so installation and registration order don't matter.
+    char nouns[TEXT_BABA][128];
     struct Piece { int cell, element; } pieces[128*128*32];
     long long ms;
     char status[32], detail[65536], moves[65536];
@@ -186,11 +189,23 @@ int Worker(HANDLE mapping, int seconds) {
     LevelDef board;
     board.width=data->width;
     board.height=data->height;
+    int local[ELEMENT_COUNT]{};
+    for (int i=1;i<ELEMENT_COUNT;++i)
+        if (GetElementDef(i).type!=TYPE_NONE) local[i]=i;
+    for (int i=COG+1;i<TEXT_BABA;++i) {
+        if (!data->nouns[i][0]) continue;
+        data->nouns[i][sizeof(data->nouns[i])-1]=0;
+        int obj=RegisterNoun(data->nouns[i]);
+        if (!obj) return 1;
+        local[i]=obj;
+        local[TEXT_BABA+i-1]=GetElementDef(obj).associatedId;
+    }
     for (int i=0;i<data->count;++i) {
         auto piece=data->pieces[i];
-        if (piece.cell<0 || piece.cell>=board.width*board.height || piece.element<1 || piece.element>=100)
+        if (piece.cell<0 || piece.cell>=board.width*board.height || piece.element<1 ||
+            piece.element>=ELEMENT_COUNT || !local[piece.element])
             return 1;
-        board.objects.emplace_back(piece.cell,piece.element);
+        board.objects.emplace_back(piece.cell,local[piece.element]);
     }
     auto r=Run(board,seconds);
     if (r.moves.size()>=sizeof(data->moves)) return 1;
@@ -250,6 +265,12 @@ struct Task {
         data->width=board.width;
         data->height=board.height;
         data->count=int(board.objects.size());
+        for (int i=COG+1;i<TEXT_BABA;++i) {
+            const auto& def=GetElementDef(i);
+            if (def.type!=TYPE_OBJECT) continue;
+            if (def.name.size()>=sizeof(data->nouns[i])) return false;
+            strcpy_s(data->nouns[i],def.name.c_str());
+        }
         for (int i=0;i<data->count;++i)
             data->pieces[i]={board.objects[i].first,board.objects[i].second};
 

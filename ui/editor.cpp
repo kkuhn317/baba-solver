@@ -2,6 +2,61 @@
 #include <map>
 #include <fstream>
 #include <iostream>
+#include <algorithm>
+
+void ChooseEditorNoun(HWND hwnd) {
+    std::map<std::string,int> names;
+    for (int i=1; i<TEXT_BABA; ++i)
+        if (GetElementDef(i).type==TYPE_OBJECT) names.emplace(GetElementName(i),i);
+    HMENU menu=CreatePopupMenu();
+    for (bool word : {false,true}) {
+        HMENU group=CreatePopupMenu();
+        AppendMenuA(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(group),word ? "Words" : "Objects");
+        char letter=0;
+        HMENU sub=nullptr;
+        for (const auto& [name,id] : names) {
+            if (name.front()!=letter) {
+                letter=name.front();
+                sub=CreatePopupMenu();
+                AppendMenuA(group,MF_POPUP,reinterpret_cast<UINT_PTR>(sub),std::string(1,letter).c_str());
+            }
+            AppendMenuA(sub,MF_STRING,word ? GetElementDef(id).associatedId : id,name.c_str());
+        }
+    }
+    POINT pt{12,12};
+    ClientToScreen(hwnd,&pt);
+    int chosen=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,pt.x,pt.y,0,hwnd,nullptr);
+    DestroyMenu(menu);
+    if (!chosen) return;
+    auto it=std::find(editorPalette.begin(),editorPalette.end(),chosen);
+    editorPaletteIdx=int(it-editorPalette.begin());
+    if (it==editorPalette.end()) editorPalette.push_back(chosen);
+    InvalidateRect(hwnd,nullptr,TRUE);
+    if (hPaletteWnd) InvalidateRect(hPaletteWnd,nullptr,TRUE);
+}
+
+// Symbols are local to each saved map. Reserve traditional symbols first.
+static bool BuildLegend(std::map<char,std::string>& legend, std::map<int,char>& symbols) {
+    for (const auto& cell : currentState.grid) {
+        if (cell.objects.empty()) continue;
+        int e=cell.objects.back().element;
+        if (symbols.count(e)) continue;
+        char c=GetDefaultChar(e);
+        symbols[e]=c;
+        if (c) legend[c]=GetElementName(e);
+    }
+    for (auto& [element,ch] : symbols) {
+        if (ch) continue;
+        for (char c='!'; c<='~'; ++c) {
+            if (std::string(R"(.=\"'[])").find(c)!=std::string::npos || legend.count(c)) continue;
+            ch=c;
+            legend[c]=GetElementName(element);
+            break;
+        }
+        if (!ch) return false;
+    }
+    return true;
+}
 
 LRESULT CALLBACK PaletteProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     switch (uMsg) {
@@ -60,22 +115,11 @@ LRESULT CALLBACK PaletteProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 void ExportLevel() {
     std::cout << "\n--- EXPORTED LEVEL DATA ---" << std::endl;
 
-    // 1. Build Legend
     std::map<char, std::string> legend;
     std::map<int, char> elemToChar;
-
-    for(int y=0; y<currentHeight; y++) {
-        for(int x=0; x<currentWidth; x++) {
-            Cell& c = GetCell(currentState, x, y);
-            if(!c.objects.empty()) {
-                int e = c.objects.back().element;
-                if(elemToChar.find(e) == elemToChar.end()) {
-                    char ch = GetDefaultChar(e);
-                    elemToChar[e] = ch;
-                    legend[ch] = GetElementName(e);
-                }
-            }
-        }
+    if (!BuildLegend(legend,elemToChar)) {
+        std::cerr << "Too many distinct tiles for a single-character legend.\n";
+        return;
     }
 
     std::cout << "{ {";
@@ -94,27 +138,12 @@ void ExportLevel() {
     std::cout << "} }" << std::endl;
 }
 
-void SaveLevelToFile(const char* filename) {
-    std::ofstream out(filename);
-    if (!out) return;
-
-    // 1. Build Legend
+bool SaveLevelToFile(const char* filename) {
     std::map<char, std::string> legend;
     std::map<int, char> elemToChar;
-
-    for(int y=0; y<currentHeight; y++) {
-        for(int x=0; x<currentWidth; x++) {
-            Cell& c = GetCell(currentState, x, y);
-            if(!c.objects.empty()) {
-                int e = c.objects.back().element;
-                if(elemToChar.find(e) == elemToChar.end()) {
-                    char ch = GetDefaultChar(e);
-                    elemToChar[e] = ch;
-                    legend[ch] = GetElementName(e);
-                }
-            }
-        }
-    }
+    if (!BuildLegend(legend,elemToChar)) return false;
+    std::ofstream out(filename);
+    if (!out) return false;
 
     out << "[LEGEND]\n";
     for(auto& kv : legend) out << kv.first << "=" << kv.second << "\n";
@@ -129,6 +158,7 @@ void SaveLevelToFile(const char* filename) {
         out << "\n";
     }
     out.close();
+    return bool(out);
 }
 
 void LoadLevelFromFile(const char* filename, HWND hwnd) {

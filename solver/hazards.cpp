@@ -58,7 +58,7 @@ std::string LogicSolver::Expansion::NeutralizeHazards() {
     }
 
     bool playerIsMelt = false;
-    for(int i=0; i<100; i++) if((s.propertyMap[i] & P_YOU) && (s.propertyMap[i] & P_MELT)) playerIsMelt = true;
+    for(int i=0; i<TEXT_BABA; i++) if((s.propertyMap[i] & P_YOU) && (s.propertyMap[i] & P_MELT)) playerIsMelt = true;
 
     // 2. Find Targets (Sink or Hazard)
     if (!ammoList.empty()) {

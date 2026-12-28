@@ -5,7 +5,8 @@
 // Checks if a cell is safe to walk on (not blocked, not a hazard)
 static int WalkingHazards(const GameState& state) {
     int mask = P_SINK | P_DEFEAT;
-    for (int props : state.propertyMap) {
+    for (int i=1; i<TEXT_BABA; ++i) {
+        int props = state.propertyMap[i];
         if (!(props & P_YOU)) continue;
         if (props & P_MELT) mask |= P_HOT;
         if (props & P_OPEN) mask |= P_SHUT;

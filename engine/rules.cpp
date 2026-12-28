@@ -4,7 +4,7 @@
 
 // --- RULE PARSER ---
 void ParseRules(GameState& state) {
-    for (int i = 0; i < 100; i++) state.propertyMap[i] = 0;
+    std::fill(std::begin(state.propertyMap),std::end(state.propertyMap),0);
     state.transformRules.clear();
 
     VisitRules(state, [&](int noun, int predicate, int, int, int, int, int, int) {

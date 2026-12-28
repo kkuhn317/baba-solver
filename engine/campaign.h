@@ -9,3 +9,4 @@ struct CampaignEntry {
 };
 
 std::vector<CampaignEntry> ReadCampaign(const std::filesystem::path& gameFolder);
+void LoadNounCatalog(const std::filesystem::path& gameFolder);

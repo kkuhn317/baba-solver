@@ -19,7 +19,7 @@ struct GameState {
     // FLAT GRID: Access via [y * width + x]
     std::vector<Cell> grid; 
     bool hasWon = false;
-    int propertyMap[100] = { 0 };
+    unsigned short propertyMap[ELEMENT_COUNT] = {};
     std::vector<std::pair<int, int>> transformRules;
 };
 
@@ -34,7 +34,7 @@ extern int currentHeight;
 extern int currentLevelIndex;
 extern bool isEditorMode;
 extern int editorPaletteIdx;
-extern const std::vector<int> editorPalette;
+extern std::vector<int> editorPalette;
 
 inline Cell& GetCell(GameState& state, int x, int y) {
     return state.grid[y * currentWidth + x];

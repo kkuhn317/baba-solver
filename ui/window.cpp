@@ -166,12 +166,16 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 undoStack.clear();
             }
 
-            SetWindowTextA(hwnd, isEditorMode ? "Native Baba - EDITOR MODE" : "Native Baba");
+            SetWindowTextA(hwnd, isEditorMode ? "Native Baba - EDITOR MODE  |  F3 Objects and words" : "Native Baba");
             ShowWindow(hPaletteWnd, isEditorMode ? SW_SHOW : SW_HIDE);
             InvalidateRect(hwnd, NULL, TRUE);
             return 0;
         }
         if(isEditorMode) {
+            if (wParam == VK_F3) {
+                if (!(lParam & (1L << 30))) ChooseEditorNoun(hwnd);
+                return 0;
+            }
             if (GetKeyState(VK_CONTROL) & 0x8000) {
                 bool resized = false;
                 if (wParam == VK_RIGHT) { ResizeGrid(currentWidth + 1, currentHeight); resized = true; }
@@ -199,8 +203,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 if(hPaletteWnd) InvalidateRect(hPaletteWnd, NULL, TRUE);
             }
             if(wParam == 'S') {
-                SaveLevelToFile("level.txt");
-                MessageBoxA(hwnd, "Level saved to level.txt", "Editor", MB_OK);
+                if (SaveLevelToFile("level.txt"))
+                    MessageBoxA(hwnd, "Level saved to level.txt", "Editor", MB_OK);
+                else MessageBoxA(hwnd, "Could not save. Check file access and the number of distinct tiles.", "Editor", MB_ICONERROR);
             }
             if(wParam == 'L') {
                 LoadLevelFromFile("level.txt", hwnd);

@@ -2,6 +2,13 @@
 
 ## Loading the Steam campaign
 
+The solver reads object and noun-word pairs from the installed game's
+`Data/Editor/editor_objectlist.lua` and per-level tile names. This does
+not enable special mechanics such as SELECT, ALL, TEXT, or EMPTY.
+In the editor press **F3** to choose an object or its word by name.
+The text save format assigns characters per board, so different levels
+can reuse the same symbol for different nouns.
+
 Press **F2** in play mode and pick a puzzle under **Playable levels** or
 browse by world. The world menus also show unavailable puzzles. Select one
 to see the missing words or file error. After choosing a puzzle, Page Up
