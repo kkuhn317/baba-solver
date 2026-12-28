@@ -1,4 +1,5 @@
 #include "expansion.h"
+#include <algorithm>
 
 bool LogicSolver::Expansion::TryCrossRules(bool priorityOnly) {
     // STRATEGY 3: Form Cross-Rule (Intersecting Rules)
@@ -49,7 +50,14 @@ bool LogicSolver::Expansion::TryCrossRules(bool priorityOnly) {
         if (priorityOnly && !relocate && IsRuleActive(s, p)) continue;
         if (active && (!relocate || !priorityOnly)) continue;
 
-        for(const auto& r : currentLocs) {
+        // For YOU + WIN, share the subject first. Sharing a different
+        // word can require moving the only copy of the active YOU noun.
+        auto anchors = currentLocs;
+        if (pair) {
+            std::stable_partition(anchors.begin(), anchors.end(),
+                [&](const RuleLoc& r) { return r.noun == p.noun; });
+        }
+        for(const auto& r : anchors) {
             if (cancel && cancel->load()) {
                 immediateSolution = "Solver cancelled";
                 return true;

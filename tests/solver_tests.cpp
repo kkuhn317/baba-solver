@@ -623,6 +623,7 @@ static void TestCampaign(const char* root) {
     int supported = 0;
     bool intro = false, volcano = false, walls = false, yard = false;
     int lockReplays = 0;
+    bool lockedIn = false;
     for (auto& entry : entries) {
         if (!entry.reason.empty()) continue;
         ++supported;
@@ -649,26 +650,29 @@ static void TestCampaign(const char* root) {
         if (entry.id == "56level")
             walls = HasProp(currentState, WALL, P_STOP) && HasProp(currentState, ICE, P_STOP);
         const bool lockPuzzle = entry.id == "209level" || entry.id == "15level" || entry.id == "166level";
-        if (entry.id == "0level" || entry.id == "90level" || entry.id == "56level" || lockPuzzle) {
+        if (entry.id == "0level" || entry.id == "90level" || entry.id == "56level" ||
+            entry.id == "8level" || lockPuzzle) {
             if (entry.id == "0level") {
                 intro = currentWidth == 33 && currentHeight == 18 && HasProp(currentState, BABA, P_YOU);
             }
             auto start = currentState;
             std::atomic<bool> cancel{false};
             int checks = 0;
-            int budget = lockPuzzle ? 5000 : 100000;
+            int budget = entry.id == "8level" ? 1000 : (lockPuzzle ? 5000 : 100000);
             auto result = LogicSolver(start).NextSolution(&cancel,
                 [&](const GameState&, const SolverProgress&) { if (++checks > budget) cancel = true; });
             Require(!cancel, entry.board.title + " exceeded its search budget");
             auto moves = ExtractMoves(result);
             Require(ReplayMoves(start, moves).hasWon, "imported campaign replay failed");
             if (lockPuzzle) ++lockReplays;
+            if (entry.id == "8level") lockedIn = true;
             std::cout << "Winning replay: " << moves.size() << " moves\n";
         }
     }
     std::cout << supported << " playable of " << entries.size() << '\n';
     Require(supported >= 35, "expected campaign vocabulary coverage");
     Require(lockReplays == 3, "missing Lock, Novice Locksmith or Burglary replay");
+    Require(lockedIn, "missing Locked In replay");
     Require(yard, "Grass Yard scenery or grass tiles missing");
     Require(intro && volcano && walls, "campaign compatibility check failed");
 }

@@ -100,26 +100,45 @@ bool LogicSolver::Expansion::TryCorridor() {
         }
     }
 
-    // Reuse an existing noun and IS when its property can be replaced
-    // by the name of a pushable object. Confirm the conversion by replay.
+    // Reuse an existing noun and IS. A pushable replacement lets us
+    // clear a corridor later. A passable replacement must expose text now.
     if (!best.found) {
         for (const auto& r : currentLocs) {
             int from = TextToElement(r.noun);
             if (!solid.count(from) || !accessible[r.y3*currentWidth+r.x3]) continue;
             for (const auto& rule : potentialRules) {
                 if (rule.noun != r.noun || !IsNoun(rule.prop) || rule.prop == rule.noun ||
-                    !HasProp(s,TextToElement(rule.prop),P_PUSH) || !textReachability.count(rule.prop)) continue;
+                    !textReachability.count(rule.prop)) continue;
+                bool pushable = HasProp(s,TextToElement(rule.prop),P_PUSH);
+                if (!pushable) {
+                    // Breaking STOP alone leaves a lethal barrier. Moving
+                    // the new noun can also break its own STOP rule.
+                    if (r.prop != TEXT_STOP ||
+                        !(s.propertyMap[from] & (P_DEFEAT | P_SINK))) continue;
+                    const auto& masks = textReachability.at(rule.prop);
+                    if (std::none_of(masks.begin(), masks.end(), [&](const auto& mask) {
+                        return mask[At(r.x3,r.y3)];
+                    })) continue;
+                }
                 action = "Form " + GetSolverName(rule.noun) + " IS " + GetSolverName(rule.prop);
                 auto converted = [&](const GameState& b) {
                     int to = TextToElement(rule.prop);
-                    if (!IsRuleActive(b,rule) || !(b.propertyMap[to] & P_PUSH) ||
-                        FindAllPlayerPos(b).empty()) return false;
-                    for (int cell : solid.at(from))
-                        if (SingleObject(b,cell) == to) return true;
+                    if (!IsRuleActive(b,rule)) return false;
+                    auto positions = FindAllPlayerPos(b);
+                    if (positions.empty()) return false;
+                    const auto& barrier = solid.at(from);
+                    if (std::none_of(barrier.begin(), barrier.end(),
+                        [&](int cell) { return SingleObject(b,cell) == to; })) return false;
+                    if (pushable) return HasProp(b,to,P_PUSH);
+                    auto after = GetAccessibleCells(GetReachableCells(b,positions));
+                    for (int cell : remote)
+                        if (after[cell] && SingleObject(b,cell) == SingleObject(s,cell)) return true;
                     return false;
                 };
+                std::set<int> reserved;
+                if (!pushable) reserved = {At(r.x1,r.y1), At(r.x2,r.y2)};
                 auto moves = SolveExactPlacements(s, {{rule.prop,r.x3,r.y3}}, converted, nullptr,
-                                                  300,cancel,progress,"Trying: "+action);
+                                                  300,cancel,progress,"Trying: "+action,reserved);
                 if (cancel && cancel->load()) return false;
                 GameState board;
                 if (moves.empty() || !ReplayConcreteMoves(s,moves,board) || !converted(board) ||
