@@ -2,8 +2,21 @@
 #include "playback.h"
 #include "../engine/campaign.h"
 #include <commdlg.h>
+#include <shellapi.h>
 
 namespace {
+void StartCampaignTest(HWND hwnd, const std::filesystem::path& root) {
+    wchar_t executable[MAX_PATH] = {};
+    if (!GetModuleFileNameW(nullptr, executable, MAX_PATH)) return;
+    auto folder = std::filesystem::path(executable).parent_path();
+    auto runner = folder / "campaign_runner.exe";
+    std::wstring args = L"10 \"" + root.wstring() + L"\" --show";
+    auto result = ShellExecuteW(hwnd, L"open", runner.c_str(), args.c_str(), folder.c_str(), SW_SHOWNORMAL);
+    if (reinterpret_cast<INT_PTR>(result) <= 32)
+        MessageBoxA(hwnd, "Could not start campaign_runner.exe. Run build.bat to rebuild it.",
+                    "Campaign test", MB_ICONERROR);
+}
+
 bool ChooseInstallation(HWND hwnd, std::filesystem::path& root) {
     wchar_t file[MAX_PATH] = {};
     OPENFILENAMEW dialog{sizeof(dialog)};
@@ -38,6 +51,7 @@ void ShowCampaign(HWND hwnd) {
         HMENU menu = CreatePopupMenu();
         HMENU playable = CreatePopupMenu();
         AppendMenuA(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(playable), "Playable levels");
+        AppendMenuA(menu, MF_STRING, entries.size()+2, "Test all playable levels (10s each)...");
         AppendMenuA(menu, MF_SEPARATOR, 0, nullptr);
         std::map<std::string, HMENU> worlds;
         for (size_t i = 0; i < entries.size(); ++i) {
@@ -62,6 +76,10 @@ void ShowCampaign(HWND hwnd) {
         int selected = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd, nullptr);
         DestroyMenu(menu);
         if (!selected) return;
+        if (selected == entries.size()+2) {
+            StartCampaignTest(hwnd, root);
+            return;
+        }
         if (selected > entries.size()) {
             if (!ChooseInstallation(hwnd, root)) return;
             entries.clear();

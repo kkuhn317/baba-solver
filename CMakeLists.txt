@@ -38,10 +38,13 @@ add_library(baba_ui STATIC
     ui/window.cpp
     ui/campaign_menu.cpp
 )
-target_link_libraries(baba_ui PUBLIC baba_core comdlg32)
+target_link_libraries(baba_ui PUBLIC baba_core comdlg32 shell32)
 
 add_executable(main WIN32 main.cpp)
 target_link_libraries(main PRIVATE baba_ui)
+add_executable(campaign_runner tests/campaign_runner.cpp)
+target_link_libraries(campaign_runner PRIVATE baba_core shell32)
+add_dependencies(main campaign_runner)
 
 enable_testing()
 add_executable(solver_tests EXCLUDE_FROM_ALL tests/solver_tests.cpp)

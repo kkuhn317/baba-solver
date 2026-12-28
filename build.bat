@@ -18,6 +18,7 @@ call "%vsRoot%\Common7\Tools\VsDevCmd.bat" -arch=x64 -no_logo || exit /b 1
 cmake -S . -B build\msvc -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE=Release || exit /b 1
 cmake --build build\msvc --target main --parallel 6 || exit /b 1
 copy /y "build\msvc\main.exe" "main.exe" >nul || exit /b 1
+copy /y "build\msvc\campaign_runner.exe" "campaign_runner.exe" >nul || exit /b 1
 echo Built main.exe
 if /i not "%~1"=="test" exit /b 0
 cmake --build build\msvc --target solver_tests playback_tests --parallel 6 || exit /b 1

@@ -10,3 +10,5 @@ Debug/
 Release/
 x64/
 build/
+campaign-results.html
+campaign-results.html.tmp

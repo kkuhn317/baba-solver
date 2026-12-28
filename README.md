@@ -29,6 +29,34 @@ to verify loading and winning replays for the intro, Volcano, Lock and Walls of 
 build\msvc\solver_tests.exe campaign "C:\Program Files (x86)\Steam\steamapps\common\Baba Is You"
 ```
 
+## Testing the campaign
+
+Press **F2** and choose **Test all playable levels (10s each)**. A separate
+process runs the logic solver and opens `campaign-results.html` in your
+browser. The report updates during the run. Press **Ctrl+C** in the test
+console to stop and keep partial results. Each new run replaces the report.
+
+To change the per-level budget, run `campaign_runner.exe 30` for 30 seconds
+per puzzle. An optional second argument specifies the installation folder.
+The command writes the report in the current directory. Append `--show`
+after the folder to open it automatically.
+
+The default is up to six CPU workers. Each puzzle runs in its own process.
+Use `campaign_runner.exe 10 --workers 4 --show` to change the limit or
+`--workers 1` for sequential testing. The runner checks free RAM and
+remaining system commit before adding workers. It reserves 1.5 GiB of RAM
+and 768 MiB of commit when estimating capacity, with a minimum of one
+worker. Windows caps each worker at 1.5 GiB of committed memory and the
+whole group at the starting budget (minimum 256 MiB). Allocation failures
+or crashes can produce an Error tile. Time limits use elapsed time, so busy
+machines can get different results at different worker counts.
+
+Select a tile to inspect the plan and moves or the reason it was skipped.
+**Solved** requires a winning replay in this engine. **Unsolved** means
+the logic search exhausted its options. **Timeout** means the time budget
+or solver search limit was reached. Neither proves a puzzle impossible.
+The timer requests cancellation, so cleanup may take extra time.
+
 ## Finding the code
 
 Start with [solver/logic.cpp](solver/logic.cpp). `NextSolution` takes a board
